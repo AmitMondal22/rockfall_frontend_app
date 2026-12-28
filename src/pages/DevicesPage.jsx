@@ -46,12 +46,34 @@ import {
     MapClickHandler
 } from '../utils/mapUtils';
 
-const battPct = (v) => (v != null && !isNaN(Number(v)) ? Math.min(Math.round((Number(v) / 13) * 100), 100) : null);
-const csqPct = (v) => (v != null && !isNaN(Number(v)) ? `${Math.min(Math.round((Number(v) / 31) * 100), 100)}%` : null);
+import {
+    hasValue,
+    battPctValue,
+    csqPctValue,
+    EVENT_COLORS as SHARED_EVENT_COLORS,
+    EVENT_LABELS as SHARED_EVENT_LABELS,
+    extractPacketFields
+} from '../utils/telemetryFields';
 
-const EVT_ICONS = { ROCKFALL: Mountain, HUMAN_ACTIVITY: Activity, HUMAN: Activity, MOTION: Move, HEARTBEAT: Heart };
-const EVT_COLORS = { ROCKFALL: '#ef4444', HUMAN_ACTIVITY: '#f59e0b', HUMAN: '#f59e0b', MOTION: '#3b82f6', HEARTBEAT: '#22c55e' };
-const EVT_LABELS = { ROCKFALL: 'Rockfall', HUMAN_ACTIVITY: 'Human', HUMAN: 'Human', MOTION: 'Motion', HEARTBEAT: 'Heartbeat' };
+const battPct = battPctValue;
+const csqPct = (v) => {
+    const pct = csqPctValue(v);
+    return pct === null ? null : `${pct}%`;
+};
+
+const EVT_ICONS = {
+    ROCKFALL: Mountain,
+    IMPACT: Mountain,
+    HUMAN_ACTIVITY: Activity,
+    HUMAN: Activity,
+    MOTION: Move,
+    OTHER_EVENT: Activity,
+    PERIODIC_12H: Clock,
+    BOOT_STATUS: Zap,
+    HEARTBEAT: Heart
+};
+const EVT_COLORS = SHARED_EVENT_COLORS;
+const EVT_LABELS = SHARED_EVENT_LABELS;
 
 export default function DevicesPage() {
     const [devices, setDevices] = useState([]);
@@ -70,6 +92,8 @@ export default function DevicesPage() {
     const [form, setForm] = useState({
         _id: '',
         name: '',
+        dev_eui: '',
+        communication_type: 'HYBRID',
         organizationId: '',
         locationId: '',
         assetId: '',
@@ -154,27 +178,37 @@ export default function DevicesPage() {
 
         wsService.connect('/ws/dashboard');
         const unsub = wsService.on('device_update', (msg) => {
-            const d = msg.data || {};
-            const devId = msg.deviceId || d.device_id || d.uid;
+            const raw = msg.data || {};
+            const parsed = extractPacketFields(raw);
+            const devId = msg.deviceId || raw.device_id || raw.uid;
             if (!devId) return;
+            const liveTs = parsed.timestamp || msg.timestamp || new Date().toISOString();
             setDevices((prev) =>
                 prev.map((dev) =>
                     dev._id === devId || dev.id === devId
                         ? {
                             ...dev,
-                            status: 'ONLINE',
-                            battery: d.battery != null ? d.battery : dev.battery,
-                            csq: d.csq != null ? d.csq : dev.csq,
-                            lastSeen: d.timestamp || d.ts || msg.timestamp || new Date().toISOString(),
-                            lastEvent:
-                                d.event_type && d.event_type !== 'HEARTBEAT'
-                                    ? {
-                                        type: d.event_type,
-                                        peak_g: d.peak_g,
-                                        duration_ms: d.duration_ms,
-                                        timestamp: d.timestamp || d.ts
-                                    }
-                                    : dev.lastEvent
+                            status: dev.status === 'ALERT' ? 'ALERT' : 'ONLINE',
+                            ...(hasValue(parsed.battery) ? { battery: parsed.battery } : {}),
+                            ...(hasValue(parsed.csq) ? { csq: parsed.csq } : {}),
+                            ...(hasValue(parsed.rssi) ? { rssi: parsed.rssi } : {}),
+                            ...(hasValue(parsed.snr) ? { snr: parsed.snr } : {}),
+                            ...(hasValue(parsed.f_port) ? { f_port: parsed.f_port } : {}),
+                            ...(hasValue(parsed.x_g) ? { x_g: parsed.x_g } : {}),
+                            ...(hasValue(parsed.y_g) ? { y_g: parsed.y_g } : {}),
+                            ...(hasValue(parsed.z_g) ? { z_g: parsed.z_g } : {}),
+                            ...(hasValue(parsed.roll_deg) ? { roll_deg: parsed.roll_deg } : {}),
+                            ...(hasValue(parsed.pitch_deg) ? { pitch_deg: parsed.pitch_deg } : {}),
+                            ...(hasValue(parsed.dropped_packets) ? { dropped_packets: parsed.dropped_packets } : {}),
+                            ...(hasValue(parsed.packet_type) ? { lastPacketType: parsed.packet_type } : {}),
+                            ...(hasValue(parsed.sequence) ? { lastSequence: parsed.sequence } : {}),
+                            lastSeen: liveTs,
+                            lastEvent: {
+                                ...(dev.lastEvent || {}),
+                                ...parsed,
+                                type: parsed.packet_type || parsed.event_type || dev.lastEvent?.type,
+                                timestamp: liveTs
+                            }
                         }
                         : dev
                 )
@@ -195,6 +229,8 @@ export default function DevicesPage() {
         setForm({
             _id: '',
             name: '',
+            dev_eui: '',
+            communication_type: 'HYBRID',
             organizationId: '',
             locationId: '',
             assetId: '',
@@ -217,6 +253,8 @@ export default function DevicesPage() {
         try {
             await api.devices.create({
                 ...form,
+                dev_eui: form.dev_eui || undefined,
+                communication_type: form.communication_type || 'HYBRID',
                 asset_id: form.assetId || undefined,
                 assetId: form.assetId || undefined,
                 lat: form.lat !== '' ? parseFloat(form.lat) : undefined,
@@ -238,6 +276,8 @@ export default function DevicesPage() {
         setForm({
             _id: devId,
             name: d.name,
+            dev_eui: d.dev_eui || d.devEui || '',
+            communication_type: d.communication_type || d.communicationType || 'HYBRID',
             organizationId: d.organizationId || d.org_id || '',
             locationId: d.locationId || d.location_id || '',
             assetId: d.assetId || d.asset_id || '',
@@ -251,9 +291,11 @@ export default function DevicesPage() {
     const handleUpdate = async (e) => {
         e.preventDefault();
         try {
-            const { name, organizationId, locationId, assetId, lat, lng, ratedLoadKn, description } = form;
+            const { name, dev_eui, communication_type, organizationId, locationId, assetId, lat, lng, ratedLoadKn, description } = form;
             await api.devices.update(editDevice, {
                 name,
+                dev_eui: dev_eui || null,
+                communication_type: communication_type || 'HYBRID',
                 organizationId,
                 locationId,
                 asset_id: assetId || undefined,
@@ -285,10 +327,11 @@ export default function DevicesPage() {
     const filtered = useMemo(() => {
         return devices.filter((d) => {
             const idStr = String(d._id || d.id || '').toLowerCase();
+            const devEuiStr = String(d.dev_eui || d.devEui || '').toLowerCase();
             const nameStr = String(d.name || '').toLowerCase();
             const locStr = String(d.location || d.locationId || '').toLowerCase();
             const searchStr = String(search || '').toLowerCase();
-            const matchesSearch = idStr.includes(searchStr) || nameStr.includes(searchStr) || locStr.includes(searchStr);
+            const matchesSearch = idStr.includes(searchStr) || devEuiStr.includes(searchStr) || nameStr.includes(searchStr) || locStr.includes(searchStr);
             const matchesStatus = statusFilter === 'ALL' || d.status === statusFilter;
             return matchesSearch && matchesStatus;
         });
@@ -396,6 +439,28 @@ export default function DevicesPage() {
                                 required
                                 className={inputCls}
                             />
+                        </div>
+                        <div>
+                            <label className="block text-xs text-text-muted mb-1.5">DevEUI (LoRaWAN)</label>
+                            <input
+                                type="text"
+                                placeholder="Optional (e.g. A840410001812345)"
+                                value={form.dev_eui}
+                                onChange={(e) => setForm((p) => ({ ...p, dev_eui: e.target.value }))}
+                                className={`${inputCls} font-mono`}
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs text-text-muted mb-1.5">Communication Type</label>
+                            <select
+                                value={form.communication_type}
+                                onChange={(e) => setForm((p) => ({ ...p, communication_type: e.target.value }))}
+                                className={inputCls}
+                            >
+                                {['HYBRID', 'LORAWAN', 'HTTP', 'MQTT'].map((ct) => (
+                                    <option key={ct} value={ct}>{ct}</option>
+                                ))}
+                            </select>
                         </div>
                         <div>
                             <label className="block text-xs text-text-muted mb-1.5">Mounted Asset</label>
@@ -555,7 +620,7 @@ export default function DevicesPage() {
 
                     {/* Status Filter Badges */}
                     <div className="hidden sm:flex items-center gap-1 bg-surface border border-border rounded-xl p-1">
-                        {['ALL', 'ONLINE', 'ALERT', 'MAINTENANCE'].map((st) => (
+                        {['ALL', 'ONLINE', 'OFFLINE', 'ALERT', 'MAINTENANCE'].map((st) => (
                             <button
                                 key={st}
                                 onClick={() => setStatusFilter(st)}
@@ -679,18 +744,30 @@ export default function DevicesPage() {
                                             )}
                                         </div>
 
-                                        <div className="flex items-center justify-between text-[11px] text-text-muted mt-2 pt-2 border-t border-border/30">
-                                            <div className="flex items-center gap-2">
-                                                <span className="flex items-center gap-1">
-                                                    <Battery className="w-3 h-3 text-text-dim" /> {bat != null ? `${bat}%` : '--'}
-                                                </span>
-                                                <span className="flex items-center gap-1">
-                                                    <Signal className="w-3 h-3 text-text-dim" /> {sig != null ? `${sig}%` : '--'}
-                                                </span>
+                                        <div className="flex items-center justify-between text-[11px] text-text-muted mt-2 pt-2 border-t border-border/30 gap-2 flex-wrap">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                {bat != null && (
+                                                    <span className="flex items-center gap-1">
+                                                        <Battery className="w-3 h-3 text-text-dim" /> {bat}%
+                                                    </span>
+                                                )}
+                                                {sig != null && (
+                                                    <span className="flex items-center gap-1">
+                                                        <Signal className="w-3 h-3 text-text-dim" /> {sig}%
+                                                    </span>
+                                                )}
+                                                {hasValue(d.rssi) && (
+                                                    <span className="flex items-center gap-1 font-mono text-[10px]">
+                                                        <Radio className="w-3 h-3 text-indigo-400" /> {d.rssi} dBm
+                                                    </span>
+                                                )}
+                                                {hasValue(d.lastEvent?.peak_g) && (
+                                                    <span className="font-mono text-[10px] text-warning">{Number(d.lastEvent.peak_g).toFixed(2)} G</span>
+                                                )}
                                             </div>
-                                            <span className="text-[10px] text-text-dim">
-                                                {d.lastEvent?.type ? `${d.lastEvent.type}` : 'Active'}
-                                            </span>
+                                            {d.lastEvent?.type && (
+                                                <span className="text-[10px] text-text-dim">{d.lastEvent.type}</span>
+                                            )}
                                         </div>
                                     </div>
                                 );
@@ -795,10 +872,14 @@ export default function DevicesPage() {
                                                 <p className="text-[10px] font-mono text-slate-500 mt-0.5">{dId}</p>
 
                                                 <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-700">
-                                                    <div>Battery: <b>{battPct(d.battery) != null ? `${battPct(d.battery)}%` : '--'}</b></div>
-                                                    <div>Signal: <b>{csqPct(d.csq) ?? '--'}</b></div>
-                                                    <div>Event: <b>{d.lastEvent?.type || 'None'}</b></div>
-                                                    <div>Peak G: <b>{d.lastEvent?.peak_g ?? '--'}</b></div>
+                                                    {battPct(d.battery) != null && <div>Battery: <b>{battPct(d.battery)}%</b></div>}
+                                                    {csqPct(d.csq) != null && <div>Signal: <b>{csqPct(d.csq)}</b></div>}
+                                                    {hasValue(d.rssi) && <div>RSSI: <b>{d.rssi} dBm</b></div>}
+                                                    {hasValue(d.snr) && <div>SNR: <b>{Number(d.snr).toFixed(1)} dB</b></div>}
+                                                    {d.lastEvent?.type && <div>Event: <b>{d.lastEvent.type}</b></div>}
+                                                    {hasValue(d.lastEvent?.peak_g) && <div>Peak G: <b>{Number(d.lastEvent.peak_g).toFixed(3)}</b></div>}
+                                                    {hasValue(d.roll_deg) && <div>Roll: <b>{Number(d.roll_deg).toFixed(1)}°</b></div>}
+                                                    {hasValue(d.pitch_deg) && <div>Pitch: <b>{Number(d.pitch_deg).toFixed(1)}°</b></div>}
                                                 </div>
 
                                                 <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
@@ -850,18 +931,48 @@ export default function DevicesPage() {
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-2 mt-3 pt-2 border-t border-border/50 text-[11px]">
-                                    <div className="flex items-center gap-1.5 text-text-muted">
-                                        <Battery className="w-3.5 h-3.5 text-text-dim" />
-                                        <span>Battery: <b className="text-text">{battPct(selectedMapDevice.battery) ?? '--'}%</b></span>
-                                    </div>
-                                    <div className="flex items-center gap-1.5 text-text-muted">
-                                        <Signal className="w-3.5 h-3.5 text-text-dim" />
-                                        <span>Signal: <b className="text-text">{csqPct(selectedMapDevice.csq) ?? '--'}</b></span>
-                                    </div>
-                                    <div className="flex items-center gap-1.5 text-text-muted">
-                                        <Activity className="w-3.5 h-3.5 text-text-dim" />
-                                        <span>Peak: <b className="text-text">{selectedMapDevice.lastEvent?.peak_g ?? '--'} G</b></span>
-                                    </div>
+                                    {battPct(selectedMapDevice.battery) != null && (
+                                        <div className="flex items-center gap-1.5 text-text-muted">
+                                            <Battery className="w-3.5 h-3.5 text-text-dim" />
+                                            <span>Battery: <b className="text-text">{battPct(selectedMapDevice.battery)}%</b></span>
+                                        </div>
+                                    )}
+                                    {csqPct(selectedMapDevice.csq) != null && (
+                                        <div className="flex items-center gap-1.5 text-text-muted">
+                                            <Signal className="w-3.5 h-3.5 text-text-dim" />
+                                            <span>Signal: <b className="text-text">{csqPct(selectedMapDevice.csq)}</b></span>
+                                        </div>
+                                    )}
+                                    {hasValue(selectedMapDevice.rssi) && (
+                                        <div className="flex items-center gap-1.5 text-text-muted">
+                                            <Radio className="w-3.5 h-3.5 text-indigo-400" />
+                                            <span>RSSI: <b className="text-text">{selectedMapDevice.rssi} dBm</b></span>
+                                        </div>
+                                    )}
+                                    {hasValue(selectedMapDevice.snr) && (
+                                        <div className="flex items-center gap-1.5 text-text-muted">
+                                            <Signal className="w-3.5 h-3.5 text-cyan-400" />
+                                            <span>SNR: <b className="text-text">{Number(selectedMapDevice.snr).toFixed(1)} dB</b></span>
+                                        </div>
+                                    )}
+                                    {hasValue(selectedMapDevice.lastEvent?.peak_g) && (
+                                        <div className="flex items-center gap-1.5 text-text-muted">
+                                            <Activity className="w-3.5 h-3.5 text-text-dim" />
+                                            <span>Peak: <b className="text-text">{Number(selectedMapDevice.lastEvent.peak_g).toFixed(3)} G</b></span>
+                                        </div>
+                                    )}
+                                    {hasValue(selectedMapDevice.roll_deg) && (
+                                        <div className="flex items-center gap-1.5 text-text-muted">
+                                            <Compass className="w-3.5 h-3.5 text-amber-400" />
+                                            <span>Roll: <b className="text-text">{Number(selectedMapDevice.roll_deg).toFixed(1)}°</b></span>
+                                        </div>
+                                    )}
+                                    {hasValue(selectedMapDevice.pitch_deg) && (
+                                        <div className="flex items-center gap-1.5 text-text-muted">
+                                            <Compass className="w-3.5 h-3.5 text-purple-400" />
+                                            <span>Pitch: <b className="text-text">{Number(selectedMapDevice.pitch_deg).toFixed(1)}°</b></span>
+                                        </div>
+                                    )}
                                     <div className="flex items-center gap-1.5 text-text-muted">
                                         <MapPin className="w-3.5 h-3.5 text-emerald-400" />
                                         <span className="truncate">{selectedMapDevice.location || selectedMapDevice.organizationId || 'Active Node'}</span>
@@ -926,88 +1037,133 @@ export default function DevicesPage() {
                                         </div>
                                     </div>
 
-                                    {/* Org / Site line */}
-                                    <p className="text-text-muted text-[11px] truncate -mt-1">
-                                        {d.location || d.organizationId || '—'}
-                                    </p>
-
-                                    {/* Metrics strip */}
-                                    <div className="flex items-stretch gap-2 mt-auto pt-3 border-t border-border/30">
-                                        {/* Battery */}
-                                        <div className="flex-1 flex flex-col items-center justify-center rounded-xl py-2 gap-0.5 bg-surface-2/60">
-                                            <div className="relative w-10 h-10">
-                                                <svg className="w-10 h-10 -rotate-90" viewBox="0 0 40 40">
-                                                    <circle
-                                                        cx="20"
-                                                        cy="20"
-                                                        r={R}
-                                                        fill="none"
-                                                        strokeWidth="2.5"
-                                                        stroke={isDark ? '#262626' : '#e5e5e5'}
-                                                    />
-                                                    <circle
-                                                        cx="20"
-                                                        cy="20"
-                                                        r={R}
-                                                        fill="none"
-                                                        stroke={batC}
-                                                        strokeWidth="2.5"
-                                                        strokeLinecap="round"
-                                                        strokeDasharray={C}
-                                                        strokeDashoffset={off}
-                                                        style={{ transition: 'stroke-dashoffset 1s cubic-bezier(0.4,0,0.2,1)' }}
-                                                    />
-                                                </svg>
-                                                <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold" style={{ color: batC }}>
-                                                    {bat != null ? `${bat}%` : '—'}
-                                                </span>
-                                            </div>
-                                            <span className="text-[8px] text-text-dim font-semibold uppercase tracking-wider">Battery</span>
-                                        </div>
-
-                                        {/* Signal */}
-                                        <div className="flex-1 flex flex-col items-center justify-center rounded-xl py-2 gap-1 bg-surface-2/60">
-                                            <div className="flex items-end gap-[3px] h-[22px]">
-                                                {[1, 2, 3, 4, 5].map((i) => {
-                                                    const lvl = sig != null ? Math.round((sig / 100) * 5) : 0;
-                                                    const on = i <= lvl;
-                                                    return (
-                                                        <div
-                                                            key={i}
-                                                            className="rounded-[2px]"
-                                                            style={{
-                                                                width: 5,
-                                                                height: 3 + i * 3.6,
-                                                                background: on ? '#3b82f6' : isDark ? '#262626' : '#e0e0e0',
-                                                                transition: 'all 0.4s ease'
-                                                            }}
-                                                        />
-                                                    );
-                                                })}
-                                            </div>
-                                            <span className="text-[9px] font-bold text-info">{sig != null ? `${sig}%` : '—'}</span>
-                                            <span className="text-[8px] text-text-dim font-semibold uppercase tracking-wider">Signal</span>
-                                        </div>
-
-                                        {/* Event */}
-                                        <div className="flex-1 flex flex-col items-center justify-center rounded-xl py-2 gap-0.5 bg-surface-2/60">
-                                            <div
-                                                className="relative w-9 h-9 rounded-xl flex items-center justify-center"
-                                                style={{ background: evtType ? `${EVT_COLORS[evtType] || '#3b82f6'}15` : 'transparent' }}
-                                            >
-                                                <EvtIcon
-                                                    className="w-4 h-4"
-                                                    style={{ color: evtType ? EVT_COLORS[evtType] || '#3b82f6' : isDark ? '#555' : '#bbb' }}
-                                                />
-                                            </div>
-                                            <span
-                                                className="text-[8px] font-semibold uppercase tracking-wider"
-                                                style={{ color: evtType ? EVT_COLORS[evtType] || '#3b82f6' : isDark ? '#555' : '#bbb' }}
-                                            >
-                                                {EVT_LABELS[evtType] || 'None'}
+                                    {/* Org / Site / Comm line */}
+                                    <div className="flex items-center justify-between gap-2 -mt-1">
+                                        <p className="text-text-muted text-[11px] truncate">
+                                            {d.location || d.organizationId || '—'}
+                                        </p>
+                                        {hasValue(d.communication_type || d.communicationType) && (
+                                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400 shrink-0">
+                                                {d.communication_type || d.communicationType}
                                             </span>
-                                        </div>
+                                        )}
                                     </div>
+
+                                    {/* Metrics strip (only render parameters that are actually available!) */}
+                                    {(bat != null || sig != null || hasValue(d.rssi) || hasValue(d.snr) || hasValue(d.lastEvent?.peak_g) || evtType) && (
+                                        <div className="flex items-stretch gap-2 mt-auto pt-3 border-t border-border/30 flex-wrap">
+                                            {/* Battery */}
+                                            {bat != null && (
+                                                <div className="flex-1 min-w-[68px] flex flex-col items-center justify-center rounded-xl py-2 gap-0.5 bg-surface-2/60">
+                                                    <div className="relative w-10 h-10">
+                                                        <svg className="w-10 h-10 -rotate-90" viewBox="0 0 40 40">
+                                                            <circle
+                                                                cx="20"
+                                                                cy="20"
+                                                                r={R}
+                                                                fill="none"
+                                                                strokeWidth="2.5"
+                                                                stroke={isDark ? '#262626' : '#e5e5e5'}
+                                                            />
+                                                            <circle
+                                                                cx="20"
+                                                                cy="20"
+                                                                r={R}
+                                                                fill="none"
+                                                                stroke={batC}
+                                                                strokeWidth="2.5"
+                                                                strokeLinecap="round"
+                                                                strokeDasharray={C}
+                                                                strokeDashoffset={off}
+                                                                style={{ transition: 'stroke-dashoffset 1s cubic-bezier(0.4,0,0.2,1)' }}
+                                                            />
+                                                        </svg>
+                                                        <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold" style={{ color: batC }}>
+                                                            {bat}%
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-[8px] text-text-dim font-semibold uppercase tracking-wider">Battery</span>
+                                                </div>
+                                            )}
+
+                                            {/* Signal (CSQ) */}
+                                            {sig != null && (
+                                                <div className="flex-1 min-w-[68px] flex flex-col items-center justify-center rounded-xl py-2 gap-1 bg-surface-2/60">
+                                                    <div className="flex items-end gap-[3px] h-[22px]">
+                                                        {[1, 2, 3, 4, 5].map((i) => {
+                                                            const lvl = Math.round((sig / 100) * 5);
+                                                            const on = i <= lvl;
+                                                            return (
+                                                                <div
+                                                                    key={i}
+                                                                    className="rounded-[2px]"
+                                                                    style={{
+                                                                        width: 5,
+                                                                        height: 3 + i * 3.6,
+                                                                        background: on ? '#3b82f6' : isDark ? '#262626' : '#e0e0e0',
+                                                                        transition: 'all 0.4s ease'
+                                                                    }}
+                                                                />
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <span className="text-[9px] font-bold text-info">{sig}%</span>
+                                                    <span className="text-[8px] text-text-dim font-semibold uppercase tracking-wider">CSQ</span>
+                                                </div>
+                                            )}
+
+                                            {/* LoRaWAN RSSI */}
+                                            {hasValue(d.rssi) && (
+                                                <div className="flex-1 min-w-[68px] flex flex-col items-center justify-center rounded-xl py-2 gap-0.5 bg-surface-2/60">
+                                                    <Radio className="w-4 h-4 text-indigo-400" />
+                                                    <span className="text-[10px] font-bold font-mono text-indigo-400">{d.rssi}</span>
+                                                    <span className="text-[8px] text-text-dim font-semibold uppercase tracking-wider">dBm</span>
+                                                </div>
+                                            )}
+
+                                            {/* Peak G */}
+                                            {hasValue(d.lastEvent?.peak_g) && (
+                                                <div className="flex-1 min-w-[68px] flex flex-col items-center justify-center rounded-xl py-2 gap-0.5 bg-surface-2/60">
+                                                    <Zap className="w-4 h-4 text-warning" />
+                                                    <span className="text-[10px] font-bold font-mono text-warning">{Number(d.lastEvent.peak_g).toFixed(2)}</span>
+                                                    <span className="text-[8px] text-text-dim font-semibold uppercase tracking-wider">Peak G</span>
+                                                </div>
+                                            )}
+
+                                            {/* Event */}
+                                            {evtType && (
+                                                <div className="flex-1 min-w-[68px] flex flex-col items-center justify-center rounded-xl py-2 gap-0.5 bg-surface-2/60">
+                                                    <div
+                                                        className="relative w-8 h-8 rounded-xl flex items-center justify-center"
+                                                        style={{ background: `${EVT_COLORS[evtType] || '#3b82f6'}15` }}
+                                                    >
+                                                        <EvtIcon
+                                                            className="w-4 h-4"
+                                                            style={{ color: EVT_COLORS[evtType] || '#3b82f6' }}
+                                                        />
+                                                    </div>
+                                                    <span
+                                                        className="text-[8px] font-semibold uppercase tracking-wider truncate max-w-[70px]"
+                                                        style={{ color: EVT_COLORS[evtType] || '#3b82f6' }}
+                                                    >
+                                                        {EVT_LABELS[evtType] || evtType}
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* Optional v2 compact chips (only rendered when available) */}
+                                    {(hasValue(d.roll_deg) || hasValue(d.pitch_deg) || hasValue(d.snr) || hasValue(d.dropped_packets)) && (
+                                        <div className="flex items-center flex-wrap gap-1.5 text-[10px] font-mono text-text-muted">
+                                            {hasValue(d.roll_deg) && <span className="px-1.5 py-0.5 rounded bg-surface-2 border border-border/50">R: {Number(d.roll_deg).toFixed(1)}°</span>}
+                                            {hasValue(d.pitch_deg) && <span className="px-1.5 py-0.5 rounded bg-surface-2 border border-border/50">P: {Number(d.pitch_deg).toFixed(1)}°</span>}
+                                            {hasValue(d.snr) && <span className="px-1.5 py-0.5 rounded bg-surface-2 border border-border/50">SNR: {Number(d.snr).toFixed(1)} dB</span>}
+                                            {hasValue(d.dropped_packets) && d.dropped_packets > 0 && (
+                                                <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-danger border border-rose-500/20">Drop: {d.dropped_packets}</span>
+                                            )}
+                                        </div>
+                                    )}
 
                                     {/* Footer */}
                                     <div className="flex items-center justify-between pt-1">
@@ -1045,75 +1201,100 @@ export default function DevicesPage() {
                 </div>
             )}
 
-            {/* ===================== TABLE VIEW ===================== */}
-            {viewMode === 'table' && (
-                <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-sm">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead>
-                                <tr className="text-text-muted text-xs border-b border-border bg-surface-2/40">
-                                    {['Device ID', 'Name', 'Organization / Site', 'Battery', 'Signal', 'Last Event', 'Coordinates', 'Last Seen', ''].map(
-                                        (h) => (
-                                            <th key={h} className="px-4 py-3 text-left font-medium whitespace-nowrap">
-                                                {h}
+            {/* ===================== TABLE VIEW (Dynamic columns: only show available device parameters) ===================== */}
+            {viewMode === 'table' && (() => {
+                const tableCols = [
+                    { key: 'id', label: 'Device ID', always: true },
+                    { key: 'name', label: 'Name', always: true },
+                    { key: 'dev_eui', label: 'DevEUI', show: filtered.some(d => hasValue(d.dev_eui || d.devEui)) },
+                    { key: 'comm', label: 'Comm', show: filtered.some(d => hasValue(d.communication_type || d.communicationType)) },
+                    { key: 'site', label: 'Organization / Site', always: true },
+                    { key: 'battery', label: 'Battery', show: filtered.some(d => battPct(d.battery) != null) },
+                    { key: 'csq', label: 'CSQ', show: filtered.some(d => csqPct(d.csq) != null) },
+                    { key: 'rssi', label: 'RSSI', show: filtered.some(d => hasValue(d.rssi)) },
+                    { key: 'snr', label: 'SNR', show: filtered.some(d => hasValue(d.snr)) },
+                    { key: 'peak_g', label: 'Peak G', show: filtered.some(d => hasValue(d.lastEvent?.peak_g)) },
+                    { key: 'tilt', label: 'Roll / Pitch', show: filtered.some(d => hasValue(d.roll_deg) || hasValue(d.pitch_deg)) },
+                    { key: 'dropped', label: 'Dropped', show: filtered.some(d => hasValue(d.dropped_packets)) },
+                    { key: 'event', label: 'Last Event', show: filtered.some(d => hasValue(d.lastEvent?.type)) },
+                    { key: 'coords', label: 'Coordinates', show: filtered.some(d => hasValue(d.lat) && hasValue(d.lng)) },
+                    { key: 'last_seen', label: 'Last Seen', always: true },
+                    { key: 'actions', label: '', always: true }
+                ].filter(c => c.always || c.show);
+
+                return (
+                    <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-sm">
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="text-text-muted text-xs border-b border-border bg-surface-2/40">
+                                        {tableCols.map((c) => (
+                                            <th key={c.key} className="px-4 py-3 text-left font-medium whitespace-nowrap">
+                                                {c.label}
                                             </th>
-                                        )
-                                    )}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {filtered.map((d) => (
-                                    <tr
-                                        key={d._id}
-                                        onClick={() => navigate(`/devices/${encodeURIComponent(d._id)}`)}
-                                        className="border-b border-border/30 hover:bg-surface-2 cursor-pointer transition"
-                                    >
-                                        <td className="px-4 py-3 font-mono text-xs font-semibold">{d._id}</td>
-                                        <td className="px-4 py-3 font-medium">{d.name}</td>
-                                        <td className="px-4 py-3 text-text-muted text-xs">{d.location || d.organizationId || '--'}</td>
-                                        <td className="px-4 py-3">
-                                            <div className="flex items-center gap-1.5 text-xs">
-                                                <Battery className="w-3.5 h-3.5 text-text-dim" />
-                                                {battPct(d.battery) != null ? `${battPct(d.battery)}%` : '--'}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <div className="flex items-center gap-1.5 text-xs">
-                                                <Signal className="w-3.5 h-3.5 text-text-dim" />
-                                                {d.csq != null ? `${Math.round((d.csq / 31) * 100)}%` : '--'}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3 text-text-dim text-xs">{d.lastEvent?.type || 'N/A'}</td>
-                                        <td className="px-4 py-3 text-text-dim text-xs font-mono">
-                                            {d.lat != null && d.lng != null ? `${Number(d.lat).toFixed(4)}, ${Number(d.lng).toFixed(4)}` : '--'}
-                                        </td>
-                                        <td className="px-4 py-3 text-text-dim text-xs">
-                                            {d.lastSeen
-                                                ? new Date(d.lastSeen).toLocaleString('en-IN', {
-                                                    timeZone: 'Asia/Kolkata',
-                                                    day: '2-digit',
-                                                    month: 'short',
-                                                    hour: '2-digit',
-                                                    minute: '2-digit'
-                                                })
-                                                : 'Never'}
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <button
-                                                onClick={(e) => handleEditClick(d, e)}
-                                                className="p-1.5 rounded-lg hover:bg-surface-3 text-text-dim"
-                                            >
-                                                <Edit3 className="w-3.5 h-3.5" />
-                                            </button>
-                                        </td>
+                                        ))}
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                        {filtered.length === 0 && <p className="text-center text-text-dim py-12">No devices found</p>}
+                                </thead>
+                                <tbody>
+                                    {filtered.map((d) => (
+                                        <tr
+                                            key={d._id}
+                                            onClick={() => navigate(`/devices/${encodeURIComponent(d._id)}`)}
+                                            className="border-b border-border/30 hover:bg-surface-2 cursor-pointer transition"
+                                        >
+                                            {tableCols.map((c) => {
+                                                switch (c.key) {
+                                                    case 'id':
+                                                        return <td key={c.key} className="px-4 py-3 font-mono text-xs font-semibold whitespace-nowrap">{d._id}</td>;
+                                                    case 'name':
+                                                        return <td key={c.key} className="px-4 py-3 font-medium whitespace-nowrap">{d.name}</td>;
+                                                    case 'dev_eui':
+                                                        return <td key={c.key} className="px-4 py-3 font-mono text-xs text-text-muted whitespace-nowrap">{d.dev_eui || d.devEui || ''}</td>;
+                                                    case 'comm':
+                                                        return <td key={c.key} className="px-4 py-3 text-xs whitespace-nowrap">{(d.communication_type || d.communicationType) ? <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 text-[10px] font-bold">{d.communication_type || d.communicationType}</span> : ''}</td>;
+                                                    case 'site':
+                                                        return <td key={c.key} className="px-4 py-3 text-text-muted text-xs whitespace-nowrap">{d.location || d.organizationId || ''}</td>;
+                                                    case 'battery':
+                                                        return <td key={c.key} className="px-4 py-3 whitespace-nowrap">{battPct(d.battery) != null ? <div className="flex items-center gap-1.5 text-xs"><Battery className="w-3.5 h-3.5 text-text-dim" />{battPct(d.battery)}%</div> : ''}</td>;
+                                                    case 'csq':
+                                                        return <td key={c.key} className="px-4 py-3 whitespace-nowrap">{csqPct(d.csq) != null ? <div className="flex items-center gap-1.5 text-xs"><Signal className="w-3.5 h-3.5 text-text-dim" />{csqPct(d.csq)}</div> : ''}</td>;
+                                                    case 'rssi':
+                                                        return <td key={c.key} className="px-4 py-3 font-mono text-xs whitespace-nowrap">{hasValue(d.rssi) ? `${d.rssi} dBm` : ''}</td>;
+                                                    case 'snr':
+                                                        return <td key={c.key} className="px-4 py-3 font-mono text-xs whitespace-nowrap">{hasValue(d.snr) ? `${Number(d.snr).toFixed(1)} dB` : ''}</td>;
+                                                    case 'peak_g':
+                                                        return <td key={c.key} className="px-4 py-3 font-mono text-xs text-warning whitespace-nowrap">{hasValue(d.lastEvent?.peak_g) ? `${Number(d.lastEvent.peak_g).toFixed(3)} G` : ''}</td>;
+                                                    case 'tilt':
+                                                        return <td key={c.key} className="px-4 py-3 font-mono text-xs whitespace-nowrap">{(hasValue(d.roll_deg) || hasValue(d.pitch_deg)) ? `${hasValue(d.roll_deg) ? `${Number(d.roll_deg).toFixed(1)}°` : ''}${hasValue(d.roll_deg) && hasValue(d.pitch_deg) ? ' / ' : ''}${hasValue(d.pitch_deg) ? `${Number(d.pitch_deg).toFixed(1)}°` : ''}` : ''}</td>;
+                                                    case 'dropped':
+                                                        return <td key={c.key} className={`px-4 py-3 font-mono text-xs whitespace-nowrap ${d.dropped_packets > 0 ? 'text-danger font-semibold' : ''}`}>{hasValue(d.dropped_packets) ? d.dropped_packets : ''}</td>;
+                                                    case 'event':
+                                                        return <td key={c.key} className="px-4 py-3 text-text-dim text-xs whitespace-nowrap">{d.lastEvent?.type || ''}</td>;
+                                                    case 'coords':
+                                                        return <td key={c.key} className="px-4 py-3 text-text-dim text-xs font-mono whitespace-nowrap">{d.lat != null && d.lng != null ? `${Number(d.lat).toFixed(4)}, ${Number(d.lng).toFixed(4)}` : ''}</td>;
+                                                    case 'last_seen':
+                                                        return <td key={c.key} className="px-4 py-3 text-text-dim text-xs whitespace-nowrap">{d.lastSeen ? new Date(d.lastSeen).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never'}</td>;
+                                                    case 'actions':
+                                                        return (
+                                                            <td key={c.key} className="px-4 py-3">
+                                                                <button onClick={(e) => handleEditClick(d, e)} className="p-1.5 rounded-lg hover:bg-surface-3 text-text-dim">
+                                                                    <Edit3 className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </td>
+                                                        );
+                                                    default:
+                                                        return null;
+                                                }
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            {filtered.length === 0 && <p className="text-center text-text-dim py-12">No devices found</p>}
+                        </div>
                     </div>
-                </div>
-            )}
+                );
+            })()}
         </div>
     );
 }

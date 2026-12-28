@@ -495,10 +495,12 @@ export default function LocationDashboardPage() {
                                         {e.timestamp || e.ts ? new Date(e.timestamp || e.ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}
                                     </span>
                                 </div>
-                                <div className="flex items-center justify-between mt-1.5 text-[11px] text-text-muted">
-                                    <span>Peak: <b className="text-text">{parseFloat(e.peak_g || 0).toFixed(3)} G</b></span>
-                                    <span>Dur: <b className="text-text">{e.duration_ms || 0} ms</b></span>
-                                    <span>Energy: <b className="text-amber-500">{e.energy_g2 || 0} g²</b></span>
+                                <div className="flex items-center flex-wrap gap-3 mt-1.5 text-[11px] text-text-muted">
+                                    {e.peak_g != null && <span>Peak: <b className="text-text">{parseFloat(e.peak_g).toFixed(3)} G</b></span>}
+                                    {e.duration_ms != null && <span>Dur: <b className="text-text">{e.duration_ms} ms</b></span>}
+                                    {e.energy_g2 != null && <span>Energy: <b className="text-amber-500">{Number(e.energy_g2).toFixed(2)} g²</b></span>}
+                                    {e.roll_deg != null && <span>Roll: <b className="text-text">{Number(e.roll_deg).toFixed(1)}°</b></span>}
+                                    {e.pitch_deg != null && <span>Pitch: <b className="text-text">{Number(e.pitch_deg).toFixed(1)}°</b></span>}
                                 </div>
                             </div>
                         ))}

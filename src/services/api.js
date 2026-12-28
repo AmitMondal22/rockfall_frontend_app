@@ -141,6 +141,32 @@ export const api = {
     getAlerts: (deviceId, params = {}) => { const q = new URLSearchParams(params).toString(); return request(`/historical/alerts/${deviceId || 'all'}?${q}`); },
     getStats: (deviceId, params = {}) => { const q = new URLSearchParams(params).toString(); return request(`/historical/stats/${deviceId || 'all'}?${q}`); }
   },
+  packets: {
+    getAll: (params = {}) => {
+      const q = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') q.append(k, v);
+      });
+      const qs = q.toString();
+      return request(`/packets${qs ? `?${qs}` : ''}`);
+    },
+    getStats: (params = {}) => {
+      const q = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') q.append(k, v);
+      });
+      const qs = q.toString();
+      return request(`/packets/stats${qs ? `?${qs}` : ''}`);
+    },
+    getLatestByDevice: (deviceId, packetType) => {
+      const q = packetType ? `?packet_type=${encodeURIComponent(packetType)}` : '';
+      return request(`/packets/latest/${encodeURIComponent(deviceId)}${q}`);
+    },
+    getById: (id) => request(`/packets/${encodeURIComponent(id)}`),
+    decode: (data) => request('/packets/decode', { method: 'POST', body: JSON.stringify(data) }),
+    ingest: (data) => request('/packets/ingest', { method: 'POST', body: JSON.stringify(data) }),
+    remove: (id) => request(`/packets/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  },
   analytics: {
     getSummary: (timeWindow = '24h', options = {}) => request(`/historical/analytics/summary?window=${timeWindow}`, options)
   },

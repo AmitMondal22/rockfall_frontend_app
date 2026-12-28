@@ -5,7 +5,8 @@ import api from '../services/api';
 import wsService from '../services/websocket';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
-import { Cpu, Battery, Signal, AlertTriangle, Activity, Clock, ChevronRight, Wifi, ShieldCheck, Zap, MapPin } from 'lucide-react';
+import { Cpu, Battery, Signal, AlertTriangle, Activity, Clock, ChevronRight, Wifi, ShieldCheck, Zap, MapPin, Radio, Compass } from 'lucide-react';
+import { hasValue, battPctValue, csqPct as formatCsqPct, extractPacketFields } from '../utils/telemetryFields';
 import { DashboardSkeleton } from '../components/Skeleton';
 import FreeMapLayerControl from '../components/FreeMapLayerControl';
 import {
@@ -16,11 +17,11 @@ import {
     MapResizer
 } from '../utils/mapUtils';
 
-const statusColors = { ONLINE: '#22c55e', ALERT: '#ef4444', MAINTENANCE: '#f59e0b' };
-const statusBg = { ONLINE: 'bg-emerald-500/10', ALERT: 'bg-red-500/10', MAINTENANCE: 'bg-amber-500/10' };
-const statusText = { ONLINE: 'text-success', ALERT: 'text-danger', MAINTENANCE: 'text-warning' };
-const csqPct = (v) => v != null ? `${Math.round((v / 31) * 100)}%` : null;
-const battPct = (v) => v != null ? Math.min(Math.round((v / 13) * 100), 100) : null;
+const statusColors = { ONLINE: '#22c55e', OFFLINE: '#64748b', ALERT: '#ef4444', MAINTENANCE: '#f59e0b' };
+const statusBg = { ONLINE: 'bg-emerald-500/10', OFFLINE: 'bg-slate-500/10', ALERT: 'bg-red-500/10', MAINTENANCE: 'bg-amber-500/10' };
+const statusText = { ONLINE: 'text-success', OFFLINE: 'text-text-muted', ALERT: 'text-danger', MAINTENANCE: 'text-warning' };
+const csqPct = formatCsqPct;
+const battPct = battPctValue;
 
 const timeAgo = (ts) => {
     if (!ts) return 'Never';
@@ -74,18 +75,30 @@ export default function DashboardPage() {
         wsService.connect('/ws/dashboard');
         const unsubStatus = wsService.on('ws_status', (s) => setWsConnected(s.connected));
         const unsub = wsService.on('device_update', (msg) => {
-            const d = msg.data || {};
+            const raw = msg.data || {};
+            const parsed = extractPacketFields(raw);
+            const liveTs = parsed.timestamp || msg.timestamp || new Date().toISOString();
             setDevices(prev => prev.map(dev => {
                 const devId = dev._id || dev.id;
                 return devId === msg.deviceId ? {
                     ...dev,
-                    status: 'ONLINE',
-                    battery: d.battery != null ? d.battery : dev.battery,
-                    csq: d.csq ?? dev.csq,
-                    lastSeen: d.ts || msg.timestamp || new Date().toISOString(),
-                    lastEvent: d.event_type && d.event_type !== 'HEARTBEAT' ? {
-                        type: d.event_type, peak_g: d.peak_g, duration_ms: d.duration_ms, timestamp: d.ts
-                    } : dev.lastEvent
+                    status: dev.status === 'ALERT' ? 'ALERT' : 'ONLINE',
+                    ...(hasValue(parsed.battery) ? { battery: parsed.battery } : {}),
+                    ...(hasValue(parsed.csq) ? { csq: parsed.csq } : {}),
+                    ...(hasValue(parsed.rssi) ? { rssi: parsed.rssi } : {}),
+                    ...(hasValue(parsed.snr) ? { snr: parsed.snr } : {}),
+                    ...(hasValue(parsed.roll_deg) ? { roll_deg: parsed.roll_deg } : {}),
+                    ...(hasValue(parsed.pitch_deg) ? { pitch_deg: parsed.pitch_deg } : {}),
+                    ...(hasValue(parsed.dropped_packets) ? { dropped_packets: parsed.dropped_packets } : {}),
+                    ...(hasValue(parsed.packet_type) ? { lastPacketType: parsed.packet_type } : {}),
+                    ...(hasValue(parsed.sequence) ? { lastSequence: parsed.sequence } : {}),
+                    lastSeen: liveTs,
+                    lastEvent: {
+                        ...(dev.lastEvent || {}),
+                        ...parsed,
+                        type: parsed.packet_type || parsed.event_type || dev.lastEvent?.type,
+                        timestamp: liveTs
+                    }
                 } : dev;
             }));
         });
@@ -100,10 +113,11 @@ export default function DashboardPage() {
 
     if (loading) return <DashboardSkeleton />;
 
+    const mappedDevices = devices.filter(d => hasValue(d.lat) && hasValue(d.lng) && !Number.isNaN(Number(d.lat)) && !Number.isNaN(Number(d.lng)));
     const onlineCount = devices.filter(d => d.status === 'ONLINE').length;
     const alertCount = devices.filter(d => d.status === 'ALERT').length;
-    const center = devices.length > 0
-        ? [devices.reduce((s, d) => s + (d.lat || 0), 0) / devices.length, devices.reduce((s, d) => s + (d.lng || 0), 0) / devices.length]
+    const center = mappedDevices.length > 0
+        ? [mappedDevices.reduce((s, d) => s + Number(d.lat), 0) / mappedDevices.length, mappedDevices.reduce((s, d) => s + Number(d.lng), 0) / mappedDevices.length]
         : [22.5726, 88.3639];
 
     const selectedId = selected ? (selected._id || selected.id) : null;
@@ -154,7 +168,7 @@ export default function DashboardPage() {
                             <MapPin className="w-4 h-4 text-indigo-400" />
                             <h2 className="font-semibold text-sm">Real-time Telemetry Sensor Map</h2>
                         </div>
-                        <span className="text-text-dim text-xs font-semibold">{devices.length} sensors mapped</span>
+                        <span className="text-text-dim text-xs font-semibold">{mappedDevices.length} sensors mapped</span>
                     </div>
 
                     <div className="flex-1 w-full relative map-container-isolated">
@@ -179,9 +193,9 @@ export default function DashboardPage() {
                                 subdomains={activeTileLayer.subdomains || 'abc'}
                             />
                             <MapResizer />
-                            <MapBoundsFitter points={devices.map(d => ({ lat: d.lat, lng: d.lng }))} maxZoom={14} />
+                            <MapBoundsFitter points={mappedDevices.map(d => ({ lat: Number(d.lat), lng: Number(d.lng) }))} maxZoom={14} />
 
-                            {devices.map(d => {
+                            {mappedDevices.map(d => {
                                 const dId = d._id || d.id;
                                 const isSelected = selectedId === dId;
                                 const markerIcon = createDeviceMarkerIcon({
@@ -195,7 +209,7 @@ export default function DashboardPage() {
                                 return (
                                     <Marker
                                         key={dId}
-                                        position={[d.lat || 0, d.lng || 0]}
+                                        position={[Number(d.lat), Number(d.lng)]}
                                         icon={markerIcon}
                                         eventHandlers={{ click: () => setSelected(d) }}
                                     >
@@ -207,10 +221,14 @@ export default function DashboardPage() {
                                                     <span className="w-2 h-2 rounded-full" style={{ background: statusColors[d.status] || '#666' }} />
                                                     <span className="text-[11px] font-semibold">{d.status}</span>
                                                 </div>
-                                                <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-700">
-                                                    <div>Battery: <b>{battPct(d.battery) != null ? `${battPct(d.battery)}%` : '--'}</b></div>
-                                                    <div>Signal: <b>{csqPct(d.csq) ?? '--'}</b></div>
-                                                </div>
+                                                {(battPct(d.battery) != null || csqPct(d.csq) != null || hasValue(d.rssi) || hasValue(d.lastEvent?.peak_g)) && (
+                                                    <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-700">
+                                                        {battPct(d.battery) != null && <div>Battery: <b>{battPct(d.battery)}%</b></div>}
+                                                        {csqPct(d.csq) != null && <div>Signal: <b>{csqPct(d.csq)}</b></div>}
+                                                        {hasValue(d.rssi) && <div>RSSI: <b>{d.rssi} dBm</b></div>}
+                                                        {hasValue(d.lastEvent?.peak_g) && <div>Peak G: <b>{Number(d.lastEvent.peak_g).toFixed(3)}</b></div>}
+                                                    </div>
+                                                )}
                                                 <button
                                                     onClick={() => navigate(`/devices/${encodeURIComponent(dId)}`)}
                                                     className="mt-2.5 w-full text-center py-1.5 bg-[#111] text-white rounded-lg text-[11px] font-medium hover:bg-[#333] transition"
@@ -240,13 +258,19 @@ export default function DashboardPage() {
                             <div className="p-4">
                                 <div className="space-y-0.5">
                                     {[
-                                        { label: 'Status', value: selected.status, icon: Activity, valueClass: statusText[selected.status] || '' },
-                                        { label: 'Battery', value: `${battPct(selected.battery) ?? '--'}%`, icon: Battery, valueClass: (battPct(selected.battery) ?? 100) < 20 ? 'text-danger' : 'text-success' },
-                                        { label: 'Signal', value: csqPct(selected.csq) ?? '--', icon: Signal, valueClass: 'text-info' },
-                                        { label: 'Last Event', value: selected.lastEvent?.type || 'N/A', icon: Zap, valueClass: 'text-warning' },
-                                        { label: 'Peak G', value: selected.lastEvent?.peak_g ?? '--', icon: Activity },
-                                        { label: 'Last Seen', value: timeAgo(selected.lastSeen), icon: Clock, valueClass: 'text-text-muted' }
-                                    ].map(item => (
+                                        hasValue(selected.status) && { label: 'Status', value: selected.status, icon: Activity, valueClass: statusText[selected.status] || '' },
+                                        hasValue(selected.communication_type || selected.communicationType) && { label: 'Comm Type', value: selected.communication_type || selected.communicationType, icon: Radio, valueClass: 'text-indigo-400' },
+                                        battPct(selected.battery) != null && { label: 'Battery', value: `${battPct(selected.battery)}%`, icon: Battery, valueClass: battPct(selected.battery) < 20 ? 'text-danger' : 'text-success' },
+                                        csqPct(selected.csq) != null && { label: 'Signal (CSQ)', value: csqPct(selected.csq), icon: Signal, valueClass: 'text-info' },
+                                        hasValue(selected.rssi) && { label: 'RSSI', value: `${selected.rssi} dBm`, icon: Radio, valueClass: 'text-indigo-400' },
+                                        hasValue(selected.snr) && { label: 'SNR', value: `${Number(selected.snr).toFixed(1)} dB`, icon: Signal, valueClass: 'text-cyan-400' },
+                                        hasValue(selected.lastEvent?.type) && { label: 'Last Event', value: selected.lastEvent.type, icon: Zap, valueClass: 'text-warning' },
+                                        hasValue(selected.lastEvent?.peak_g) && { label: 'Peak G', value: `${Number(selected.lastEvent.peak_g).toFixed(3)} G`, icon: Activity },
+                                        hasValue(selected.roll_deg) && { label: 'Roll Angle', value: `${Number(selected.roll_deg).toFixed(2)}°`, icon: Compass },
+                                        hasValue(selected.pitch_deg) && { label: 'Pitch Angle', value: `${Number(selected.pitch_deg).toFixed(2)}°`, icon: Compass },
+                                        hasValue(selected.dropped_packets) && { label: 'Dropped Packets', value: selected.dropped_packets, icon: AlertTriangle, valueClass: selected.dropped_packets > 0 ? 'text-danger' : 'text-success' },
+                                        hasValue(selected.lastSeen) && { label: 'Last Seen', value: timeAgo(selected.lastSeen), icon: Clock, valueClass: 'text-text-muted' }
+                                    ].filter(Boolean).map(item => (
                                         <div key={item.label} className="flex items-center justify-between py-2.5 border-b border-border/50 last:border-0">
                                             <div className="flex items-center gap-2.5 text-text-muted text-xs">
                                                 <div className={`w-7 h-7 rounded-lg ${isDark ? 'bg-white/5' : 'bg-slate-50'} flex items-center justify-center`}>
