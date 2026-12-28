@@ -231,8 +231,6 @@ export default function HistoricalDataPage() {
 
     const inputCls = `px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs focus:outline-none transition ${isDark ? 'text-white focus:border-white' : 'text-[#111] focus:border-[#111]'}`;
 
-    if (loading) return <HistoricalSkeleton />;
-
     // Summary stats & available columns computed strictly from real data
     const normalizedEvents = useMemo(
         () => events.map((e, idx) => ({ raw: e, fields: extractPacketFields(e), key: e.id || e._id || idx })),
@@ -261,6 +259,8 @@ export default function HistoricalDataPage() {
                 snr: e.fields.snr
             }));
     }, [normalizedEvents, range]);
+
+    if (loading) return <HistoricalSkeleton />;
 
     const totalEvents = events.length;
     const rockfalls = normalizedEvents.filter(e => {
