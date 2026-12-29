@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Battery,
+  Box,
   Building2,
   CheckCircle2,
   Cpu,
@@ -38,6 +39,7 @@ import { useTheme } from '../hooks/useTheme';
 import { wsService } from '../services/websocket';
 import { BARRIER_STYLES } from '../constants/barrierStyles';
 import FreeMapLayerControl from '../components/FreeMapLayerControl';
+import RockfallMapPanel from '../components/RockfallMapPanel';
 import {
   FREE_TILE_LAYERS,
   getDefaultFreeTile
@@ -409,307 +411,102 @@ export default function AssetDetailsPage() {
   const structuralAvailable = structuralLoad.available && finiteNumber(structuralLoad.totalLoadKn) !== null;
 
   return (
-    <div className="space-y-6 text-text">
-      {/* Page Header */}
-      <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-        <div>
+    <div className="space-y-4 text-text">
+      {/* Compact Single-Line Header */}
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => navigate('/assets')}
-            className="mb-3 inline-flex items-center gap-2 text-xs font-medium text-text-muted transition hover:text-text"
+            className="p-2 rounded-xl border border-border hover:bg-surface-2 transition shrink-0"
+            title="Back to All Assets"
           >
-            <ArrowLeft className="h-4 w-4" /> Back to All Assets
+            <ArrowLeft className="h-4 w-4" />
           </button>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-mono text-xs font-bold text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-lg border border-indigo-500/20">
-              {asset?.id || id}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-400">
-              {barrierStyle.Icon ? <barrierStyle.Icon className="w-3.5 h-3.5" /> : <Shield className="w-3.5 h-3.5" />}
-              <span>{barrierStyle.name}</span>
-            </span>
-            <span className={`rounded-full border px-3 py-1 text-xs font-bold uppercase ${statusTone(asset?.status)}`}>
-              {asset?.status || 'OPERATIONAL'}
-            </span>
-            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase ${wsConnected ? 'border-emerald-500/30 bg-emerald-500/10 text-success' : 'border-border text-text-muted'}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${wsConnected ? 'bg-emerald-500 animate-pulse' : 'bg-text-dim'}`} />
-              {wsConnected ? 'Live Active' : 'Live Idle'}
-            </span>
-          </div>
-          <h1 className="mt-2.5 text-2xl font-bold tracking-tight sm:text-3xl text-text">
-            {asset?.name || 'Asset'}
-          </h1>
-          <p className="mt-1 text-xs text-text-muted">
-            {asset?.description || 'Physical rockfall protection Asset with mounted structural telemetry nodes.'}
-          </p>
+          <h1 className="text-base md:text-lg font-bold tracking-tight truncate">{asset?.name || id}</h1>
+          <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-400 shrink-0">
+            {barrierStyle.name}
+          </span>
+          <span className={`hidden md:inline rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase shrink-0 ${statusTone(asset?.status)}`}>
+            {asset?.status || 'OPERATIONAL'}
+          </span>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => navigate(`/assets/${encodeURIComponent(id)}/3d`)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white shadow hover:bg-cyan-500 transition"
+          >
+            <Box className="h-3.5 w-3.5" /> 3D Model
+          </button>
           {isOrgAdmin && (
             <>
               <button
                 type="button"
                 onClick={() => navigate(`/assets/${encodeURIComponent(id)}/edit`)}
-                className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-semibold text-white shadow-md hover:bg-amber-500 transition"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white shadow hover:bg-amber-500 transition"
               >
-                <Edit3 className="h-4 w-4" /> Edit Geometry & Barrier
+                <Edit3 className="h-3.5 w-3.5" /> Edit
               </button>
               <button
                 type="button"
                 onClick={openAttachModal}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-md hover:bg-indigo-500 transition"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow hover:bg-indigo-500 transition"
               >
-                <Link2 className="h-4 w-4" /> Mount Sensor Node
+                <Link2 className="h-3.5 w-3.5" /> Mount
               </button>
             </>
           )}
           <button
             type="button"
             onClick={loadData}
-            className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-semibold text-text hover:bg-surface-2 transition"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-text hover:bg-surface-2 transition"
           >
-            <RefreshCw className="h-4 w-4" /> Refresh
+            <RefreshCw className="h-3.5 w-3.5" />
           </button>
         </div>
       </header>
 
-      {/* 6 Telemetry Metric Tiles */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <MetricTile
-          icon={Activity}
-          label="Telemetry"
-          value={formatNumber(analysis?.telemetry?.count || 0)}
-          detail={`${devices.length} reporting sensors`}
-        />
-        <MetricTile
-          icon={Zap}
-          label="Impact Events"
-          value={formatNumber(analysis?.impactCount || 0)}
-          detail="24h event window"
-          tone="text-warning"
-        />
-        <MetricTile
-          icon={Mountain}
-          label="Rockfall Alerts"
-          value={formatNumber(analysis?.rockfallCount || 0)}
-          detail="Classified rockfall"
-          tone="text-danger"
-        />
-        <MetricTile
-          icon={Gauge}
-          label="Maximum Peak"
-          value={formatNumber(analysis?.maxPeakG, ' g')}
-          detail="Highest 24h impact"
-          tone="text-accent"
-        />
-        <MetricTile
-          icon={Waves}
-          label="Signal Energy"
-          value={formatNumber(analysis?.totalEnergyG2, ' g²')}
-          detail="Vibration energy sum"
-          tone="text-info"
-        />
-        <MetricTile
-          icon={Signal}
-          label="Structural Load"
-          value={structuralAvailable ? formatNumber(structuralLoad.totalLoadKn, ' kN') : 'Operational'}
-          detail={structuralAvailable
-            ? `${formatNumber(structuralLoad.utilizationPct, '%')} of ${formatNumber(structuralLoad.ratedLoadKn, ' kN')} rated load`
-            : `${devices.length} mounted nodes active`}
-          tone={structuralAvailable ? 'text-success' : 'text-emerald-400'}
-        />
+      {/* FULL-SCREEN INTERACTIVE ASSET MAP (all live KPIs, alerts, analytics, 3D overlay & tools inside the map) */}
+      <RockfallMapPanel
+        scopeType="asset"
+        scopeAssetId={id}
+        scopeLabel={asset?.name || id}
+        height="calc(100vh - 118px)"
+        minHeight="600px"
+        showLocationFilter={false}
+        showAssetFilter={false}
+      />
+
+      {/* Compact Engineering Specs Strip (only available values) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        {[
+          ['Capacity', specs.capacityKj != null ? formatNumber(specs.capacityKj, ' kJ') : null],
+          ['Span Length', specs.lengthM != null ? formatNumber(specs.lengthM, ' m') : null],
+          ['Height', specs.heightM != null ? formatNumber(specs.heightM, ' m') : null],
+          ['Anchors', points.length > 0 ? `${points.length} pts` : null],
+          ['Site', asset?.locationName || asset?.location_id || null]
+        ].filter(([, v]) => v !== null).map(([label, val]) => (
+          <div key={label} className="rounded-xl border border-border bg-surface px-3.5 py-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-text-dim">{label}</p>
+            <p className="text-xs font-bold font-mono text-text mt-0.5 truncate">{val}</p>
+          </div>
+        ))}
       </div>
 
-      {/* Main Grid: Interactive Map + Engineering Specs */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Interactive Asset Geometry Map */}
-        <div className="lg:col-span-2 rounded-3xl border border-border bg-surface overflow-hidden shadow-sm flex flex-col relative isolate z-0">
-          <div className="px-5 py-4 border-b border-border bg-surface-2/40 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Route className="w-4 h-4 text-indigo-400" />
-              <h2 className="font-semibold text-sm">Asset Geometry & Mounted Sensor Placement Map</h2>
-            </div>
-            <span className="text-xs font-mono font-semibold text-text-muted">
-              {points.length} Points · {formatNumber(specs.lengthM, ' m')} Span
-            </span>
-          </div>
-
-          <div className="h-[460px] w-full relative bg-surface-2 map-container-isolated">
-            <FreeMapLayerControl
-              currentLayerId={activeLayerId}
-              onSelectLayer={setActiveLayerId}
-              isDark={isDark}
-              position="top-right"
-            />
-
-            <MapContainer
-              key={`${id}-${resolvedTheme}-${activeLayerId}-${points.length}`}
-              center={points[0] ? [points[0].lat, points[0].lng] : [18.272, 83.078]}
-              zoom={15}
-              style={{ height: '100%', width: '100%' }}
-              scrollWheelZoom
-            >
-              <TileLayer
-                url={activeTileLayer.url}
-                attribution={activeTileLayer.attribution}
-                maxZoom={activeTileLayer.maxZoom || 19}
-                subdomains={activeTileLayer.subdomains || 'abc'}
-              />
-              <MapResizer />
-              <FitMapBounds points={points} />
-
-              {/* Contrast Glow Line */}
-              {points.length >= 2 && (
-                <Polyline
-                  positions={points.map((p) => [p.lat, p.lng])}
-                  pathOptions={{ color: isDark ? '#1e1b4b' : '#312e81', weight: (barrierStyle.weight || 6) + 4, opacity: 0.6 }}
-                />
-              )}
-
-              {/* Styled Asset Polyline */}
-              {points.length >= 2 && (
-                <Polyline
-                  positions={points.map((p) => [p.lat, p.lng])}
-                  pathOptions={{
-                    color: barrierStyle.lineColor,
-                    weight: barrierStyle.weight,
-                    dashArray: barrierStyle.dashArray || undefined,
-                    opacity: 0.95
-                  }}
-                />
-              )}
-
-              {/* Anchor Posts at Vertices */}
-              {points.map((pt, idx) => {
-                const isStart = idx === 0;
-                const isEnd = idx === points.length - 1 && points.length > 1;
-                const color = isStart ? '#10b981' : (isEnd ? '#f97316' : barrierStyle.lineColor);
-                const label = isStart ? 'Start (P1)' : (isEnd ? `End (P${idx + 1})` : `P${idx + 1}`);
-
-                return (
-                  <CircleMarker
-                    key={`v-${idx}`}
-                    center={[pt.lat, pt.lng]}
-                    radius={isStart || isEnd ? 10 : 7}
-                    pathOptions={{ color: '#ffffff', fillColor: color, fillOpacity: 1, weight: 3 }}
-                  >
-                    <Tooltip permanent direction="top" offset={[0, -8]}>
-                      <span style={{ fontSize: 10, fontWeight: 700 }}>{label}</span>
-                    </Tooltip>
-                    <Popup>
-                      <div style={{ color: '#111', fontSize: 12 }}>
-                        <strong>{label} - Structural Anchor Post</strong>
-                        <p style={{ margin: '4px 0 0', fontFamily: 'monospace', fontSize: 11 }}>{pt.lat.toFixed(6)}, {pt.lng.toFixed(6)}</p>
-                      </div>
-                    </Popup>
-                  </CircleMarker>
-                );
-              })}
-
-              {/* Mounted Device Sensor Markers positioned directly on the Asset line */}
-              {devices.map((dev) => {
-                if (!dev.point) return null;
-                const live = liveSnapshots[dev._id] || {};
-                const liveLoad = live.load_kn ?? live.currentLoadKn;
-
-                return (
-                  <CircleMarker
-                    key={dev._id}
-                    center={[dev.point.lat, dev.point.lng]}
-                    radius={9}
-                    pathOptions={{ color: '#ffffff', fillColor: '#8b5cf6', fillOpacity: 1, weight: 2.5 }}
-                  >
-                    <Tooltip permanent direction="bottom" offset={[0, 8]}>
-                      <span style={{ fontSize: 9, fontWeight: 700, background: '#8b5cf6', color: '#fff', padding: '1px 5px', borderRadius: 4, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                        <Radio style={{ width: 10, height: 10 }} /> {dev.name || dev._id} ({Math.round(dev.posPct)}%)
-                      </span>
-                    </Tooltip>
-                    <Popup>
-                      <div style={{ color: '#111', fontSize: 12, minWidth: 160 }}>
-                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Radio style={{ width: 12, height: 12, color: '#8b5cf6' }} />
-                          {dev.name || dev._id}
-                        </strong>
-                        <p style={{ margin: '2px 0 0', fontSize: 11, color: '#666' }}>
-                          Mounted at <b>{Math.round(dev.posPct)}%</b> along Asset line
-                        </p>
-                        {liveLoad != null && (
-                          <p style={{ margin: '3px 0 0', fontSize: 11, color: '#4f46e5', fontWeight: 600 }}>
-                            Live Load: {parseFloat(liveLoad).toFixed(2)} kN
-                          </p>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/devices/${encodeURIComponent(dev._id)}`)}
-                          style={{ marginTop: 6, color: '#2563eb', fontSize: 11, fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-                        >
-                          Open Device Dashboard →
-                        </button>
-                      </div>
-                    </Popup>
-                  </CircleMarker>
-                );
-              })}
-            </MapContainer>
-          </div>
-        </div>
-
-        {/* Right 1 Col: Engineering Specifications */}
-        <div className="space-y-4">
-          <div className="rounded-3xl border border-border bg-surface p-5 shadow-sm space-y-4">
-            <h2 className="font-semibold text-sm flex items-center gap-2">
-              <Ruler className="w-4 h-4 text-emerald-400" />
-              Structural Engineering Specifications
-            </h2>
-
-            <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2 border border-border">
-                <span className="text-text-muted">Asset Type</span>
-                <span className="font-semibold text-text flex items-center gap-1.5">
-                  {barrierStyle.Icon ? <barrierStyle.Icon className="w-3.5 h-3.5 text-amber-500" /> : <Shield className="w-3.5 h-3.5 text-amber-500" />}
-                  <span>{barrierStyle.name}</span>
-                </span>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2 border border-border">
-                <span className="text-text-muted">Rated Energy Capacity</span>
-                <span className="font-bold text-indigo-400 font-mono">{formatNumber(specs.capacityKj, ' kJ')}</span>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2 border border-border">
-                <span className="text-text-muted">Total Span Length</span>
-                <span className="font-bold text-text font-mono">{formatNumber(specs.lengthM, ' m')}</span>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2 border border-border">
-                <span className="text-text-muted">Asset Height</span>
-                <span className="font-bold text-text font-mono">{formatNumber(specs.heightM, ' m')}</span>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2 border border-border">
-                <span className="text-text-muted">Managing Location (Site)</span>
-                <span className="font-semibold text-text">{asset?.locationName || asset?.location_id || 'Assigned Site'}</span>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-2 border border-border">
-                <span className="text-text-muted">Plotted Vertices</span>
-                <span className="font-semibold text-text font-mono">{points.length} Anchors</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Mounted Sensor Nodes Table */}
-      <div className="rounded-3xl border border-border bg-surface overflow-hidden shadow-sm">
-        <div className="px-5 py-4 border-b border-border flex items-center justify-between flex-wrap gap-2">
-          <div>
-            <h2 className="font-semibold text-sm flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-indigo-400" />
-              Mounted Sensor Monitoring Nodes ({devices.length})
-            </h2>
-            <p className="text-xs text-text-muted mt-0.5">Vibration sensors, tension load cells, and telemetry units installed along this barrier.</p>
-          </div>
+      {/* Mounted Sensor Nodes Table (for mount / unmount management) */}
+      <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-sm">
+        <div className="px-5 py-3.5 border-b border-border flex items-center justify-between flex-wrap gap-2">
+          <h2 className="font-semibold text-sm flex items-center gap-2">
+            <Cpu className="w-4 h-4 text-indigo-400" />
+            Mounted Sensors ({devices.length})
+          </h2>
           {canAddDevice && (
             <button
               type="button"
               onClick={openAttachModal}
-              className="px-3.5 py-1.5 bg-indigo-600 text-white rounded-xl text-xs font-semibold hover:bg-indigo-500 transition shadow-sm flex items-center gap-1.5"
+              className="px-3 py-1.5 bg-indigo-600 text-white rounded-xl text-xs font-semibold hover:bg-indigo-500 transition shadow-sm flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" /> Mount Sensor
             </button>
@@ -721,8 +518,8 @@ export default function AssetDetailsPage() {
             <thead className="bg-surface-2/60 border-b border-border text-xs text-text-muted">
               <tr>
                 <th className="px-4 py-3 text-left font-medium">Sensor Name</th>
-                <th className="px-4 py-3 text-left font-medium">Hardware ID</th>
-                <th className="px-4 py-3 text-left font-medium">Asset Position</th>
+                <th className="px-4 py-3 text-left font-medium">ID</th>
+                <th className="px-4 py-3 text-left font-medium">Position</th>
                 <th className="px-4 py-3 text-left font-medium">Status</th>
                 <th className="px-4 py-3 text-left font-medium">Battery</th>
                 <th className="px-4 py-3 text-left font-medium">Signal</th>
@@ -740,7 +537,7 @@ export default function AssetDetailsPage() {
                     <td className="px-4 py-3 font-mono text-xs text-text-muted">{dev._id}</td>
                     <td className="px-4 py-3">
                       <span className="font-mono font-bold text-xs text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20">
-                        {Math.round(dev.posPct)}% Line Span
+                        {Math.round(dev.posPct)}%
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -748,8 +545,8 @@ export default function AssetDetailsPage() {
                         {status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-xs">{dev.battery != null ? `${dev.battery} V` : '100%'}</td>
-                    <td className="px-4 py-3 text-xs">{dev.csq != null ? `${dev.csq}/31` : 'Good'}</td>
+                    <td className="px-4 py-3 text-xs font-mono">{dev.battery != null ? `${dev.battery} V` : '—'}</td>
+                    <td className="px-4 py-3 text-xs font-mono">{dev.csq != null && Number(dev.csq) >= 0 ? `${dev.csq}/31` : '—'}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <button
@@ -757,7 +554,7 @@ export default function AssetDetailsPage() {
                           onClick={() => navigate(`/devices/${encodeURIComponent(dev._id)}`)}
                           className="px-2.5 py-1 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-500 transition"
                         >
-                          View Dashboard
+                          Dashboard
                         </button>
                         {canRemoveDevice ? (
                           <button
@@ -784,7 +581,7 @@ export default function AssetDetailsPage() {
             </tbody>
           </table>
           {devices.length === 0 && (
-            <p className="text-center text-text-dim py-8 text-xs">No sensor nodes are currently mounted on this physical barrier.</p>
+            <p className="text-center text-text-dim py-6 text-xs">No sensor nodes mounted on this barrier.</p>
           )}
         </div>
       </div>

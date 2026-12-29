@@ -24,7 +24,8 @@ export const FREE_TILE_LAYERS = {
     category: 'dark',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-    maxZoom: 16
+    maxNativeZoom: 16,
+    maxZoom: 19
   },
   osm: {
     id: 'osm',
@@ -67,7 +68,32 @@ export const FREE_TILE_LAYERS = {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
     attribution: 'Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ, TomTom',
     maxZoom: 19
+  },
+  esriRelief: {
+    id: 'esriRelief',
+    name: '3D Shaded Relief',
+    category: 'terrain3d',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri &mdash; 3D World Shaded Relief',
+    maxNativeZoom: 13,
+    maxZoom: 19
+  },
+  openTopo: {
+    id: 'openTopo',
+    name: 'OpenTopoMap (Contours)',
+    category: 'terrain3d',
+    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    attribution: 'Map data &copy; OpenStreetMap contributors, SRTM | Style &copy; OpenTopoMap',
+    maxNativeZoom: 17,
+    maxZoom: 19,
+    subdomains: 'abc'
   }
+};
+
+export const WEATHER_OVERLAY_URLS = {
+  hillshade: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',
+  labels: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+  rainviewerApi: 'https://api.rainviewer.com/public/weather-maps.json'
 };
 
 /**
@@ -158,13 +184,21 @@ export const createDeviceMarkerIcon = ({
 /**
  * Controller to smoothly fit map bounds to given coordinate points
  */
-export function MapBoundsFitter({ points = [], maxZoom = 15, padding = [40, 40] }) {
+export function MapBoundsFitter({ points = [], maxZoom = 15, padding = [40, 40], fitKey = null }) {
   const map = useMap();
+  const lastFitRef = React.useRef({ key: null, count: 0 });
 
   useEffect(() => {
     if (!map || !points || points.length === 0) return;
     const valid = points.filter(p => p && p.lat != null && p.lng != null && !isNaN(Number(p.lat)) && !isNaN(Number(p.lng)));
     if (valid.length === 0) return;
+
+    // When fitKey is provided, only fit once on initial load or when fitKey actually changes
+    // (prevents map jumping/resetting during background API polls & WebSocket updates).
+    if (fitKey !== null) {
+      if (lastFitRef.current.key === fitKey && lastFitRef.current.count > 0) return;
+      lastFitRef.current = { key: fitKey, count: valid.length };
+    }
 
     if (valid.length === 1) {
       map.setView([Number(valid[0].lat), Number(valid[0].lng)], Math.min(14, maxZoom), { animate: true });
@@ -175,7 +209,7 @@ export function MapBoundsFitter({ points = [], maxZoom = 15, padding = [40, 40] 
     if (bounds.isValid()) {
       map.fitBounds(bounds, { padding, maxZoom, animate: true });
     }
-  }, [map, points, maxZoom]);
+  }, [map, points, maxZoom, fitKey]);
 
   return null;
 }

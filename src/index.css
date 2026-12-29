@@ -111,6 +111,23 @@
   z-index: 3 !important;
 }
 
+/* 3D Map Tilt & 360° Rotation: keep inner marker icons and tooltips upright facing camera */
+.map-3d-stage {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.map-3d-stage.is-angled .custom-sensor-marker > div,
+.map-3d-stage.is-angled .custom-gateway-marker > div {
+  transform: rotateZ(var(--map-inv-bearing, 0deg)) rotateX(var(--map-inv-pitch, 0deg));
+  transform-origin: center center;
+  transition: transform 0.08s linear;
+}
+
+.map-3d-stage.is-angled .leaflet-tooltip {
+  transform-origin: center center;
+}
+
 html[data-theme="light"] .leaflet-container {
   background: #e8e8e8 !important;
 }

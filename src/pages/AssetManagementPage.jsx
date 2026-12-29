@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertCircle,
+  Box,
   Building2,
   CheckCircle2,
   Cpu,
@@ -719,6 +720,14 @@ export default function AssetManagementPage() {
                   >
                     <Eye className="h-3.5 w-3.5" /> View Details
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/assets/${encodeURIComponent(id)}/3d`)}
+                    className="p-2 rounded-xl bg-cyan-600/15 border border-cyan-500/30 text-cyan-400 hover:bg-cyan-600 hover:text-white transition"
+                    title="Open 3D Model & Gateways"
+                  >
+                    <Box className="h-3.5 w-3.5" />
+                  </button>
 
                   {isOrgAdmin && (
                     <>
@@ -812,6 +821,14 @@ export default function AssetManagementPage() {
                             className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-500 transition"
                           >
                             View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/assets/${encodeURIComponent(id)}/3d`)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-600/15 border border-cyan-500/30 text-cyan-400 text-xs font-semibold hover:bg-cyan-600 hover:text-white transition"
+                            title="Open 3D View"
+                          >
+                            <Box className="w-3.5 h-3.5" /> 3D
                           </button>
                           {isOrgAdmin && (
                             <button

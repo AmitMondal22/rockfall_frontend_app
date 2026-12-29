@@ -13,7 +13,7 @@ import {
     ArrowLeft, Battery, Signal, Activity, Clock, Save, RotateCcw, Zap,
     Mountain, User as UserIcon, Move, Heart, AlertCircle, RefreshCw,
     Calendar, Filter, X, Radio, Compass, ShieldAlert, Hash, Layers,
-    CheckCircle2, AlertTriangle, Code2
+    CheckCircle2, AlertTriangle, Trash2
 } from 'lucide-react';
 import {
     hasValue,
@@ -96,7 +96,8 @@ export default function DeviceDetailsPage() {
     const { id } = useParams();
     const navigate = useNavigate();
     const { resolvedTheme } = useTheme();
-    const { isOrgAdmin } = useAuth();
+    const { user, isOrgAdmin } = useAuth();
+    const isSuperAdmin = user?.role === 'SUPER_ADMIN';
     const isDark = resolvedTheme === 'dark';
 
     const [device, setDevice] = useState(null);
@@ -649,36 +650,10 @@ export default function DeviceDetailsPage() {
         hasValue(latest.pitch_deg) && { label: 'Pitch Angle', value: formatFixed(latest.pitch_deg, 2, '°'), color: 'text-purple-500' }
     ].filter(Boolean);
 
-    // Packet Metadata inspector rows (ONLY show section if at least one exists)
-    const packetMetaRows = [
-        hasValue(latest.version) && ['Protocol Version', `v${latest.version}`],
-        hasValue(latest.packet_type_code) && ['Packet Type Code', String(latest.packet_type_code)],
-        hasValue(latest.packet_type) && ['Packet Type', latest.packet_type],
-        hasValue(latest.packet_length) && ['Packet Length', `${latest.packet_length} bytes`],
-        hasValue(latest.source) && ['Source', latest.source],
-        hasValue(latest.sequence) && ['Sequence #', String(latest.sequence)],
-        hasValue(latest.f_cnt) && ['Frame Counter (FCnt)', String(latest.f_cnt)],
-        hasValue(latest.f_port) && ['FPort', String(latest.f_port)],
-        hasValue(latest.dr) && ['Data Rate (DR)', `DR${latest.dr}`],
-        hasValue(latest.frequency) && ['Frequency', `${(Number(latest.frequency) / 1e6).toFixed(3)} MHz`],
-        hasValue(latest.spreading_factor) && ['Spreading Factor', `SF${latest.spreading_factor}`],
-        hasValue(latest.bandwidth) && ['Bandwidth', `${latest.bandwidth} kHz`],
-        hasValue(latest.rssi) && ['RSSI', `${latest.rssi} dBm`],
-        hasValue(latest.snr) && ['SNR', `${Number(latest.snr).toFixed(1)} dB`],
-        hasValue(latest.gateway_id) && ['Gateway ID', latest.gateway_id],
-        hasValue(latest.dev_addr) && ['DevAddr', latest.dev_addr],
-        hasValue(latest.battery_mv) && ['Battery (mV)', `${latest.battery_mv} mV (${(Number(latest.battery_mv) / 1000).toFixed(3)} V)`],
-        hasValue(latest.flags_byte) && ['Flags Byte', `${formatFlagsHex(latest.flags_byte)} (${latest.flags_byte})`],
-        hasValue(latest.raw_hex) && ['Raw Hex', latest.raw_hex],
-        hasValue(latest.raw_base64) && ['Raw Base64', latest.raw_base64]
-    ].filter(Boolean);
-
-    // Dynamic Recent Events Table Columns (ONLY show columns with at least 1 real value!)
+    // Dynamic Recent Events Table Columns (ONLY show essential monitoring columns with real data!)
     const eventColumns = [
         { key: 'time', label: 'Time', always: true },
         { key: 'type', label: 'Type' },
-        { key: 'source', label: 'Source' },
-        { key: 'sequence', label: 'Seq' },
         { key: 'peak_g', label: 'Peak G' },
         { key: 'x_g', label: 'X (g)' },
         { key: 'y_g', label: 'Y (g)' },
@@ -687,10 +662,7 @@ export default function DeviceDetailsPage() {
         { key: 'pitch_deg', label: 'Pitch (°)' },
         { key: 'duration_ms', label: 'Duration' },
         { key: 'peaks', label: 'Peaks' },
-        { key: 'sample_count', label: 'Samples' },
         { key: 'event_count', label: 'Events' },
-        { key: 'valid_captures', label: 'Valid' },
-        { key: 'invalid_captures', label: 'Invalid' },
         { key: 'dropped_packets', label: 'Dropped' },
         { key: 'energy_g2', label: 'Energy (g²)' },
         { key: 'energy_kj', label: 'Energy (kJ)', dependsOn: 'energy_g2' },
@@ -699,7 +671,6 @@ export default function DeviceDetailsPage() {
         { key: 'csq', label: 'CSQ' },
         { key: 'rssi', label: 'RSSI' },
         { key: 'snr', label: 'SNR' },
-        { key: 'f_port', label: 'FPort' },
         { key: 'flags', label: 'Active Flags' }
     ].filter(col => col.always || availableColumns.has(col.dependsOn || col.key));
 
@@ -707,6 +678,12 @@ export default function DeviceDetailsPage() {
     const deviceInfoRows = [
         ['Device ID', device._id || device.id],
         ['Sensor Name', device.name],
+        hasValue(device.device_type || device.deviceType) && ['Device Type', (device.device_type || device.deviceType) === 'GATEWAY' ? 'LoRaWAN Gateway' : 'Sensor Node'],
+        hasValue(device.parent_gateway_id || device.parentGatewayId) && (device.device_type !== 'GATEWAY') && ['Connected Gateway', device.parent_gateway_id || device.parentGatewayId],
+        hasValue(device.gateway_region || device.gatewayRegion) && ['Gateway Region', device.gateway_region || device.gatewayRegion],
+        hasValue(device.gateway_backhaul || device.gatewayBackhaul) && ['Gateway Backhaul', device.gateway_backhaul || device.gatewayBackhaul],
+        hasValue(device.gateway_antenna_gain_dbi ?? device.gatewayAntennaGainDbi) && ['Antenna Gain', `${device.gateway_antenna_gain_dbi ?? device.gatewayAntennaGainDbi} dBi`],
+        hasValue(device.gateway_range_m ?? device.gatewayRangeM) && ['Coverage Range', `${device.gateway_range_m ?? device.gatewayRangeM} m`],
         hasValue(device.dev_eui || device.devEui) && ['DevEUI', device.dev_eui || device.devEui],
         hasValue(device.communication_type || device.communicationType) && ['Communication Type', device.communication_type || device.communicationType],
         hasValue(device.status) && ['Status', device.status],
@@ -719,8 +696,6 @@ export default function DeviceDetailsPage() {
         hasValue(device.lat) && ['Latitude', String(device.lat)],
         hasValue(device.lng) && ['Longitude', String(device.lng)],
         hasValue(device.thresholdVersion ?? device.threshold_version) && ['Threshold Version', `v${device.thresholdVersion ?? device.threshold_version}`],
-        hasValue(latest.packet_type) && ['Last Packet Type', latest.packet_type],
-        hasValue(latest.sequence) && ['Last Sequence', `#${latest.sequence}`],
         hasValue(device.description) && ['Description', device.description],
         hasValue(device.createdAt || device.created_at) && ['Created', new Date(device.createdAt || device.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })]
     ].filter(Boolean);
@@ -855,18 +830,38 @@ export default function DeviceDetailsPage() {
                     </div>
                 </div>
 
-                {/* Time Range Selector */}
-                <div className="flex flex-wrap items-center gap-1 bg-surface border border-border p-1 rounded-xl">
-                    <Calendar className="w-4 h-4 ml-2 mr-1 text-text-dim" />
-                    {TIME_RANGES.map(r => (
+                {/* Time Range Selector & Super Admin Delete */}
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1 bg-surface border border-border p-1 rounded-xl">
+                        <Calendar className="w-4 h-4 ml-2 mr-1 text-text-dim" />
+                        {TIME_RANGES.map(r => (
+                            <button
+                                key={r.value}
+                                onClick={() => handleRangeChange(r.value)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${timeRange === r.value ? (isDark ? 'bg-white text-black shadow' : 'bg-black text-white shadow-sm') : 'text-text-muted hover:text-text'}`}
+                            >
+                                {r.label}
+                            </button>
+                        ))}
+                    </div>
+                    {isSuperAdmin && (
                         <button
-                            key={r.value}
-                            onClick={() => handleRangeChange(r.value)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${timeRange === r.value ? (isDark ? 'bg-white text-black shadow' : 'bg-black text-white shadow-sm') : 'text-text-muted hover:text-text'}`}
+                            type="button"
+                            onClick={async () => {
+                                if (!window.confirm(`Permanently delete device "${device.name || id}" (${id})? This cannot be undone.`)) return;
+                                try {
+                                    await api.devices.remove(id);
+                                    navigate('/devices', { replace: true });
+                                } catch (err) {
+                                    alert(err.message);
+                                }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 text-danger text-xs font-semibold hover:bg-rose-500/20 transition"
+                            title="Delete Device (Super Admin Only)"
                         >
-                            {r.label}
+                            <Trash2 className="w-3.5 h-3.5" /> Delete Device
                         </button>
-                    ))}
+                    )}
                 </div>
             </div>
 
@@ -1215,24 +1210,6 @@ export default function DeviceDetailsPage() {
                     {events.length === 0 && <p className="text-center text-text-dim py-8">No events recorded for this device in the selected date range</p>}
                 </div>
             </div>
-
-            {/* PACKET METADATA INSPECTOR (shown ONLY when v2/radio packet metadata exists) */}
-            {packetMetaRows.length > 0 && (
-                <div className="bg-surface border border-border rounded-2xl p-6 shadow-sm">
-                    <div className="flex items-center gap-2 mb-4">
-                        <Code2 className="w-4 h-4 text-indigo-400" />
-                        <h2 className="font-semibold">Latest Packet Metadata</h2>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {packetMetaRows.map(([label, value]) => (
-                            <div key={label} className="py-2 border-b border-border/30">
-                                <p className="text-[11px] text-text-dim uppercase tracking-wider">{label}</p>
-                                <p className="text-xs font-mono font-medium mt-1 break-all">{value}</p>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
 
             {/* THRESHOLD CONFIGURATION */}
             {isOrgAdmin && (

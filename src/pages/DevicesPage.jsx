@@ -32,7 +32,8 @@ import {
     CheckCircle2,
     AlertTriangle,
     ShieldCheck,
-    Navigation
+    Navigation,
+    Trash2
 } from 'lucide-react';
 import { PageListSkeleton } from '../components/Skeleton';
 import FreeMapLayerControl from '../components/FreeMapLayerControl';
@@ -83,6 +84,7 @@ export default function DevicesPage() {
     const [assets, setAssets] = useState([]);
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('ALL');
+    const [typeFilter, setTypeFilter] = useState('ALL'); // 'ALL' | 'SENSOR' | 'GATEWAY' | 'LORAWAN' | '4G'
     const [showForm, setShowForm] = useState(false);
     const [editDevice, setEditDevice] = useState(null);
     const [selectedMapDevice, setSelectedMapDevice] = useState(null);
@@ -92,8 +94,15 @@ export default function DevicesPage() {
     const [form, setForm] = useState({
         _id: '',
         name: '',
+        device_type: 'SENSOR',
         dev_eui: '',
-        communication_type: 'HYBRID',
+        communication_type: '4G',
+        parent_gateway_id: '',
+        gateway_id: '',
+        gateway_region: 'IN865',
+        gateway_backhaul: '4G',
+        gateway_antenna_gain_dbi: '',
+        gateway_range_m: '',
         organizationId: '',
         locationId: '',
         assetId: '',
@@ -105,6 +114,7 @@ export default function DevicesPage() {
     const [viewMode, setViewMode] = useState(() => localStorage.getItem('rf-device-view') || 'card');
 
     const { user, isOrgAdmin, canAddDevice, canRemoveDevice } = useAuth();
+    const isSuperAdmin = user?.role === 'SUPER_ADMIN';
     const { resolvedTheme } = useTheme();
     const navigate = useNavigate();
     const isDark = resolvedTheme === 'dark';
@@ -229,8 +239,15 @@ export default function DevicesPage() {
         setForm({
             _id: '',
             name: '',
+            device_type: 'SENSOR',
             dev_eui: '',
-            communication_type: 'HYBRID',
+            communication_type: '4G',
+            parent_gateway_id: '',
+            gateway_id: '',
+            gateway_region: 'IN865',
+            gateway_backhaul: '4G',
+            gateway_antenna_gain_dbi: '',
+            gateway_range_m: '',
             organizationId: '',
             locationId: '',
             assetId: '',
@@ -250,18 +267,32 @@ export default function DevicesPage() {
 
     const handleCreate = async (e) => {
         e.preventDefault();
+        const isGateway = form.device_type === 'GATEWAY';
+        const isLora = !isGateway && form.communication_type === 'LORAWAN';
         try {
             await api.devices.create({
-                ...form,
-                dev_eui: form.dev_eui || null,
+                _id: form._id,
+                id: form._id,
+                name: form.name,
+                device_type: isGateway ? 'GATEWAY' : 'SENSOR',
+                communication_type: isGateway ? 'LORAWAN' : (form.communication_type || '4G'),
+                dev_eui: isLora ? (form.dev_eui || null) : null,
+                parent_gateway_id: isLora ? (form.parent_gateway_id || null) : null,
+                gateway_id: isGateway
+                    ? (form.gateway_id || form._id || null)
+                    : (isLora ? (form.parent_gateway_id || null) : null),
+                gateway_region: isGateway ? (form.gateway_region || null) : null,
+                gateway_backhaul: isGateway ? (form.gateway_backhaul || null) : null,
+                gateway_antenna_gain_dbi: isGateway && form.gateway_antenna_gain_dbi !== '' ? Number(form.gateway_antenna_gain_dbi) : null,
+                gateway_range_m: isGateway && form.gateway_range_m !== '' ? Number(form.gateway_range_m) : null,
                 organizationId: form.organizationId || null,
                 locationId: form.locationId || null,
-                communication_type: form.communication_type || 'HYBRID',
-                asset_id: form.assetId || null,
-                assetId: form.assetId || null,
+                asset_id: isGateway ? null : (form.assetId || null),
+                assetId: isGateway ? null : (form.assetId || null),
                 lat: form.lat !== '' ? parseFloat(form.lat) : null,
                 lng: form.lng !== '' ? parseFloat(form.lng) : null,
-                ratedLoadKn: form.ratedLoadKn === '' ? null : Number(form.ratedLoadKn)
+                ratedLoadKn: isGateway || form.ratedLoadKn === '' ? null : Number(form.ratedLoadKn),
+                description: form.description
             });
             closeForm();
             loadDevices();
@@ -278,8 +309,15 @@ export default function DevicesPage() {
         setForm({
             _id: devId,
             name: d.name,
+            device_type: d.device_type || d.deviceType || 'SENSOR',
             dev_eui: d.dev_eui || d.devEui || '',
             communication_type: d.communication_type || d.communicationType || 'HYBRID',
+            parent_gateway_id: d.parent_gateway_id || d.parentGatewayId || d.gateway_id || '',
+            gateway_id: d.gateway_id || '',
+            gateway_region: d.gateway_region || d.gatewayRegion || 'IN865',
+            gateway_backhaul: d.gateway_backhaul || d.gatewayBackhaul || '4G',
+            gateway_antenna_gain_dbi: d.gateway_antenna_gain_dbi ?? d.gatewayAntennaGainDbi ?? '',
+            gateway_range_m: d.gateway_range_m ?? d.gatewayRangeM ?? '',
             organizationId: d.organizationId || d.org_id || '',
             locationId: d.locationId || d.location_id || '',
             assetId: d.assetId || d.asset_id || '',
@@ -292,19 +330,34 @@ export default function DevicesPage() {
 
     const handleUpdate = async (e) => {
         e.preventDefault();
+        const isGateway = form.device_type === 'GATEWAY';
+        const isLora = !isGateway && form.communication_type === 'LORAWAN';
         try {
-            const { name, dev_eui, communication_type, organizationId, locationId, assetId, lat, lng, ratedLoadKn, description } = form;
+            const {
+                name, dev_eui, communication_type, parent_gateway_id,
+                gateway_id, gateway_region, gateway_backhaul, gateway_antenna_gain_dbi, gateway_range_m,
+                organizationId, locationId, assetId, lat, lng, ratedLoadKn, description
+            } = form;
             await api.devices.update(editDevice, {
                 name,
-                dev_eui: dev_eui || null,
-                communication_type: communication_type || 'HYBRID',
+                device_type: isGateway ? 'GATEWAY' : 'SENSOR',
+                communication_type: isGateway ? 'LORAWAN' : (communication_type || '4G'),
+                dev_eui: isLora ? (dev_eui || null) : null,
+                parent_gateway_id: isLora ? (parent_gateway_id || null) : null,
+                gateway_id: isGateway
+                    ? (gateway_id || editDevice || null)
+                    : (isLora ? (parent_gateway_id || null) : null),
+                gateway_region: isGateway ? (gateway_region || null) : null,
+                gateway_backhaul: isGateway ? (gateway_backhaul || null) : null,
+                gateway_antenna_gain_dbi: isGateway && gateway_antenna_gain_dbi !== '' ? Number(gateway_antenna_gain_dbi) : null,
+                gateway_range_m: isGateway && gateway_range_m !== '' ? Number(gateway_range_m) : null,
                 organizationId: organizationId || null,
                 locationId: locationId || null,
-                asset_id: assetId || null,
-                assetId: assetId || null,
+                asset_id: isGateway ? null : (assetId || null),
+                assetId: isGateway ? null : (assetId || null),
                 lat: lat !== '' ? parseFloat(lat) : null,
                 lng: lng !== '' ? parseFloat(lng) : null,
-                ratedLoadKn: ratedLoadKn === '' ? null : Number(ratedLoadKn),
+                ratedLoadKn: isGateway || ratedLoadKn === '' ? null : Number(ratedLoadKn),
                 description
             });
             closeForm();
@@ -316,16 +369,22 @@ export default function DevicesPage() {
 
     const handleDelete = async (devId, e) => {
         if (e) e.stopPropagation();
-        if (!confirm(`Are you sure you want to deactivate device ${devId}?`)) return;
+        if (!isSuperAdmin) return;
+        if (!confirm(`Are you sure you want to permanently delete device "${devId}"? This cannot be undone.`)) return;
         try {
             await api.devices.remove(devId);
+            if (selectedMapDevice?._id === devId) setSelectedMapDevice(null);
             loadDevices();
         } catch (err) {
             alert(err.message);
         }
     };
 
-    // Filtered devices based on search query and status filter
+    const availableGateways = useMemo(() => {
+        return devices.filter((d) => String(d.device_type || d.deviceType || 'SENSOR').toUpperCase() === 'GATEWAY');
+    }, [devices]);
+
+    // Filtered devices based on search query, type filter, and status filter
     const filtered = useMemo(() => {
         return devices.filter((d) => {
             const idStr = String(d._id || d.id || '').toLowerCase();
@@ -335,9 +394,16 @@ export default function DevicesPage() {
             const searchStr = String(search || '').toLowerCase();
             const matchesSearch = idStr.includes(searchStr) || devEuiStr.includes(searchStr) || nameStr.includes(searchStr) || locStr.includes(searchStr);
             const matchesStatus = statusFilter === 'ALL' || d.status === statusFilter;
-            return matchesSearch && matchesStatus;
+            const dType = String(d.device_type || d.deviceType || 'SENSOR').toUpperCase();
+            const comm = String(d.communication_type || d.communicationType || '').toUpperCase();
+            const matchesType = typeFilter === 'ALL'
+                || (typeFilter === 'GATEWAY' && dType === 'GATEWAY')
+                || (typeFilter === 'SENSOR' && dType !== 'GATEWAY')
+                || (typeFilter === 'LORAWAN' && comm === 'LORAWAN')
+                || (typeFilter === '4G' && (comm === '4G' || comm === 'HTTP'));
+            return matchesSearch && matchesStatus && matchesType;
         });
-    }, [devices, search, statusFilter]);
+    }, [devices, search, statusFilter, typeFilter]);
 
     // Active Free Basemap Tile Layer
     const activeTileLayer = useMemo(() => {
@@ -397,214 +463,381 @@ export default function DevicesPage() {
                 </div>
             </div>
 
-            {/* Create / Edit Form Modal / Card */}
-            {(showForm || editDevice) && (
-                <form
-                    onSubmit={editDevice ? handleUpdate : handleCreate}
-                    className="bg-surface border border-border rounded-2xl p-4 md:p-6 shadow-md transition-all duration-300"
-                >
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
-                                <Cpu className="w-4 h-4 text-indigo-500" />
+            {/* Create / Edit Form Card (clean, dynamic inputs based on Device Type & Connectivity) */}
+            {(showForm || editDevice) && (() => {
+                const isGateway = form.device_type === 'GATEWAY';
+                const isLora = !isGateway && form.communication_type === 'LORAWAN';
+                const isLegacyComm = !isGateway && ['HTTP', 'MQTT', 'HYBRID'].includes(form.communication_type);
+
+                return (
+                    <form
+                        onSubmit={editDevice ? handleUpdate : handleCreate}
+                        className="bg-surface border border-border rounded-2xl p-4 md:p-6 shadow-md transition-all duration-300 space-y-5"
+                    >
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center border ${isGateway ? 'bg-cyan-500/10 border-cyan-500/30' : 'bg-indigo-500/10 border-indigo-500/20'}`}>
+                                    {isGateway ? <Radio className="w-4 h-4 text-cyan-400" /> : <Cpu className="w-4 h-4 text-indigo-500" />}
+                                </div>
+                                <div>
+                                    <h3 className="font-semibold text-sm">
+                                        {editDevice
+                                            ? (isGateway ? 'Edit LoRaWAN Gateway' : 'Edit IoT Sensor')
+                                            : (isGateway ? 'Register New LoRaWAN Gateway' : 'Register New IoT Sensor')}
+                                    </h3>
+                                    <p className="text-[11px] text-text-dim">
+                                        {isGateway
+                                            ? 'Configure gateway EUI, frequency band, backhaul & placement'
+                                            : (isLora ? 'Configure LoRaWAN sensor, DevEUI & linked gateway' : 'Configure 4G cellular sensor & site placement')}
+                                    </p>
+                                </div>
                             </div>
-                            <h3 className="font-semibold text-sm">{editDevice ? 'Edit Device Parameters' : 'Register New IoT Sensor'}</h3>
+                            <button type="button" onClick={closeForm} className="p-1.5 hover:bg-surface-3 rounded-lg text-text-dim hover:text-text">
+                                <X className="w-4 h-4" />
+                            </button>
                         </div>
-                        <button type="button" onClick={closeForm} className="p-1 hover:bg-surface-3 rounded-lg text-text-dim hover:text-text">
-                            <X className="w-4 h-4" />
-                        </button>
-                    </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                        <div>
-                            <label className="block text-xs font-semibold text-text-muted mb-1.5 flex items-center justify-between">
-                                <span>Device / Hardware ID</span>
-                                <span className="text-[10px] text-amber-500 font-normal">Required</span>
-                            </label>
-                            <input
-                                type="text"
-                                placeholder="e.g. TECHA101, NODE_A1"
-                                value={form._id}
-                                onChange={(e) => setForm((p) => ({ ...p, _id: e.target.value }))}
-                                required
-                                disabled={!!editDevice}
-                                className={`${inputCls} font-mono ${editDevice ? 'opacity-50 cursor-not-allowed' : ''}`}
-                            />
+                        {/* Step 1: Device Type, ID & Name */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-text-muted mb-1.5">Device Type</label>
+                                <div className="grid grid-cols-2 gap-1.5 bg-surface-2 p-1 rounded-xl border border-border">
+                                    <button
+                                        type="button"
+                                        onClick={() => setForm((p) => ({
+                                            ...p,
+                                            device_type: 'SENSOR',
+                                            communication_type: p.communication_type || '4G'
+                                        }))}
+                                        className={`py-1.5 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 ${!isGateway ? 'bg-indigo-600 text-white shadow' : 'text-text-muted hover:text-text'}`}
+                                    >
+                                        <Cpu className="w-3.5 h-3.5" /> Sensor
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setForm((p) => ({
+                                            ...p,
+                                            device_type: 'GATEWAY',
+                                            communication_type: 'LORAWAN',
+                                            assetId: '',
+                                            parent_gateway_id: '',
+                                            ratedLoadKn: ''
+                                        }))}
+                                        className={`py-1.5 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 ${isGateway ? 'bg-cyan-600 text-white shadow' : 'text-text-muted hover:text-text'}`}
+                                    >
+                                        <Radio className="w-3.5 h-3.5" /> Gateway
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-text-muted mb-1.5 flex items-center justify-between">
+                                    <span>{isGateway ? 'Gateway ID' : 'Device / Hardware ID'}</span>
+                                    <span className="text-[10px] text-amber-500 font-normal">Required</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder={isGateway ? 'e.g. GW_SITE_01' : 'e.g. TECHA101, NODE_A1'}
+                                    value={form._id}
+                                    onChange={(e) => setForm((p) => ({ ...p, _id: e.target.value }))}
+                                    required
+                                    disabled={!!editDevice}
+                                    className={`${inputCls} font-mono ${editDevice ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-text-muted mb-1.5 flex items-center justify-between">
+                                    <span>{isGateway ? 'Gateway Name' : 'Sensor Name'}</span>
+                                    <span className="text-[10px] text-amber-500 font-normal">Required</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder={isGateway ? 'e.g. Ridge LoRaWAN Gateway 01' : 'e.g. Catch Fence Sensor 01'}
+                                    value={form.name}
+                                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                                    required
+                                    className={inputCls}
+                                />
+                            </div>
                         </div>
-                        <div>
-                            <label className="block text-xs text-text-muted mb-1.5">Sensor Name</label>
-                            <input
-                                type="text"
-                                placeholder="e.g. Catch Fence Sensor 01"
-                                value={form.name}
-                                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                                required
-                                className={inputCls}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs text-text-muted mb-1.5">DevEUI (LoRaWAN)</label>
-                            <input
-                                type="text"
-                                placeholder="Optional (e.g. A840410001812345)"
-                                value={form.dev_eui}
-                                onChange={(e) => setForm((p) => ({ ...p, dev_eui: e.target.value }))}
-                                className={`${inputCls} font-mono`}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs text-text-muted mb-1.5">Communication Type</label>
-                            <select
-                                value={form.communication_type}
-                                onChange={(e) => setForm((p) => ({ ...p, communication_type: e.target.value }))}
-                                className={inputCls}
-                            >
-                                {['HYBRID', 'LORAWAN', 'HTTP', 'MQTT'].map((ct) => (
-                                    <option key={ct} value={ct}>{ct}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label className="block text-xs text-text-muted mb-1.5">Mounted Asset</label>
-                            <select
-                                value={form.assetId}
-                                onChange={(e) => {
-                                    const aId = e.target.value;
-                                    const matched = assets.find((a) => (a.id || a._id) === aId);
-                                    setForm((p) => ({
-                                        ...p,
-                                        assetId: aId,
-                                        locationId: matched?.location_id || matched?.locationId || p.locationId,
-                                        organizationId: matched?.org_id || matched?.organizationId || p.organizationId
-                                    }));
-                                }}
-                                className={inputCls}
-                            >
-                                <option value="">No Asset (Standalone Sensor)</option>
-                                {assets.map((a) => (
-                                    <option key={a.id || a._id} value={a.id || a._id}>
-                                        {a.name} ({a.asset_type || 'Barrier'})
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label className="block text-xs text-text-muted mb-1.5">Organization</label>
-                            <select
-                                value={form.organizationId}
-                                onChange={(e) => setForm((p) => ({ ...p, organizationId: e.target.value, locationId: '' }))}
-                                required
-                                className={inputCls}
-                            >
-                                <option value="">Select Organization</option>
-                                {orgs.map((o) => (
-                                    <option key={o._id} value={o._id}>
-                                        {o.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label className="block text-xs text-text-muted mb-1.5">Location (Site)</label>
-                            <select
-                                value={form.locationId}
-                                onChange={(e) => {
-                                    const locId = e.target.value;
-                                    const locObj = locs.find((l) => l._id === locId);
-                                    setForm((p) => ({
-                                        ...p,
-                                        locationId: locId,
-                                        lat: p.lat || (locObj?.lat ? String(locObj.lat) : ''),
-                                        lng: p.lng || (locObj?.lng ? String(locObj.lng) : '')
-                                    }));
-                                }}
-                                className={inputCls}
-                            >
-                                <option value="">Select Location</option>
-                                {locs
-                                    .filter((l) => !form.organizationId || l.organizationId === form.organizationId)
-                                    .map((l) => (
-                                        <option key={l._id} value={l._id}>
-                                            {l.name}
-                                        </option>
+
+                        {/* Step 2: Connectivity-specific inputs ONLY */}
+                        {!isGateway ? (
+                            <div className="rounded-xl border border-border bg-surface-2/40 p-4 space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Connectivity</span>
+                                    <div className="flex items-center gap-1.5 bg-surface p-1 rounded-xl border border-border">
+                                        <button
+                                            type="button"
+                                            onClick={() => setForm((p) => ({ ...p, communication_type: '4G', dev_eui: '', parent_gateway_id: '' }))}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${form.communication_type === '4G' || isLegacyComm ? 'bg-emerald-600 text-white shadow' : 'text-text-muted hover:text-text'}`}
+                                        >
+                                            4G Cellular
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setForm((p) => ({ ...p, communication_type: 'LORAWAN' }))}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${isLora ? 'bg-cyan-600 text-white shadow' : 'text-text-muted hover:text-text'}`}
+                                        >
+                                            <Radio className="w-3.5 h-3.5" /> LoRaWAN
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {isLegacyComm && (
+                                    <p className="text-[11px] text-text-dim">
+                                        Legacy protocol active: <b className="text-text">{form.communication_type}</b> (will stay intact unless switched to 4G or LoRaWAN).
+                                    </p>
+                                )}
+
+                                {isLora && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                                        <div>
+                                            <label className="block text-xs text-text-muted mb-1.5">DevEUI (LoRaWAN)</label>
+                                            <input
+                                                type="text"
+                                                placeholder="e.g. 0080e115051533cd"
+                                                value={form.dev_eui}
+                                                onChange={(e) => setForm((p) => ({ ...p, dev_eui: e.target.value }))}
+                                                className={`${inputCls} font-mono`}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs text-text-muted mb-1.5 flex items-center justify-between">
+                                                <span>Select LoRaWAN Gateway</span>
+                                                <span className="text-[10px] text-cyan-400">Optional</span>
+                                            </label>
+                                            <select
+                                                value={form.parent_gateway_id}
+                                                onChange={(e) => setForm((p) => ({ ...p, parent_gateway_id: e.target.value }))}
+                                                className={inputCls}
+                                            >
+                                                <option value="">No Gateway (Direct / Unlinked)</option>
+                                                {availableGateways.map((gw) => {
+                                                    const gwVal = gw.gateway_id || gw.dev_eui || gw._id || gw.id;
+                                                    return (
+                                                        <option key={gw._id || gw.id} value={gwVal}>
+                                                            {gw.name} ({gwVal})
+                                                        </option>
+                                                    );
+                                                })}
+                                            </select>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-4 space-y-3">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                                    <Radio className="w-3.5 h-3.5" /> Gateway Information
+                                </p>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                                    <div>
+                                        <label className="block text-xs text-text-muted mb-1.5">Gateway EUI / ID</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. a84041ffff289198"
+                                            value={form.gateway_id}
+                                            onChange={(e) => setForm((p) => ({ ...p, gateway_id: e.target.value }))}
+                                            className={`${inputCls} font-mono`}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs text-text-muted mb-1.5">Region / Band</label>
+                                        <select
+                                            value={form.gateway_region}
+                                            onChange={(e) => setForm((p) => ({ ...p, gateway_region: e.target.value }))}
+                                            className={inputCls}
+                                        >
+                                            {['IN865', 'EU868', 'US915', 'AS923', 'AU915', 'KR920'].map((r) => (
+                                                <option key={r} value={r}>{r}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs text-text-muted mb-1.5">Backhaul</label>
+                                        <select
+                                            value={form.gateway_backhaul}
+                                            onChange={(e) => setForm((p) => ({ ...p, gateway_backhaul: e.target.value }))}
+                                            className={inputCls}
+                                        >
+                                            <option value="4G">4G / LTE</option>
+                                            <option value="ETHERNET">Ethernet</option>
+                                            <option value="WIFI">Wi-Fi</option>
+                                            <option value="FIBER">Fiber</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs text-text-muted mb-1.5">Antenna Gain (dBi)</label>
+                                        <input
+                                            type="number"
+                                            step="0.1"
+                                            placeholder="e.g. 5.8"
+                                            value={form.gateway_antenna_gain_dbi}
+                                            onChange={(e) => setForm((p) => ({ ...p, gateway_antenna_gain_dbi: e.target.value }))}
+                                            className={inputCls}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs text-text-muted mb-1.5">Coverage Range (m)</label>
+                                        <input
+                                            type="number"
+                                            step="10"
+                                            placeholder="e.g. 1500"
+                                            value={form.gateway_range_m}
+                                            onChange={(e) => setForm((p) => ({ ...p, gateway_range_m: e.target.value }))}
+                                            className={inputCls}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Step 3: Organization, Placement & Coordinates */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-text-muted mb-1.5 flex items-center justify-between">
+                                    <span>Organization</span>
+                                    <span className="text-[10px] text-amber-500 font-normal">Required</span>
+                                </label>
+                                <select
+                                    value={form.organizationId}
+                                    onChange={(e) => setForm((p) => ({ ...p, organizationId: e.target.value, locationId: '' }))}
+                                    required
+                                    className={inputCls}
+                                >
+                                    <option value="">Select Organization</option>
+                                    {orgs.map((o) => (
+                                        <option key={o._id} value={o._id}>{o.name}</option>
                                     ))}
-                            </select>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs text-text-muted mb-1.5">Location (Site)</label>
+                                <select
+                                    value={form.locationId}
+                                    onChange={(e) => {
+                                        const locId = e.target.value;
+                                        const locObj = locs.find((l) => l._id === locId);
+                                        setForm((p) => ({
+                                            ...p,
+                                            locationId: locId,
+                                            lat: p.lat || (locObj?.lat ? String(locObj.lat) : ''),
+                                            lng: p.lng || (locObj?.lng ? String(locObj.lng) : '')
+                                        }));
+                                    }}
+                                    className={inputCls}
+                                >
+                                    <option value="">Select Location</option>
+                                    {locs
+                                        .filter((l) => !form.organizationId || l.organizationId === form.organizationId)
+                                        .map((l) => (
+                                            <option key={l._id} value={l._id}>{l.name}</option>
+                                        ))}
+                                </select>
+                            </div>
+                            {!isGateway && (
+                                <div>
+                                    <label className="block text-xs text-text-muted mb-1.5">Mounted Asset</label>
+                                    <select
+                                        value={form.assetId}
+                                        onChange={(e) => {
+                                            const aId = e.target.value;
+                                            const matched = assets.find((a) => (a.id || a._id) === aId);
+                                            setForm((p) => ({
+                                                ...p,
+                                                assetId: aId,
+                                                locationId: matched?.location_id || matched?.locationId || p.locationId,
+                                                organizationId: matched?.org_id || matched?.organizationId || p.organizationId
+                                            }));
+                                        }}
+                                        className={inputCls}
+                                    >
+                                        <option value="">Standalone (No Asset)</option>
+                                        {assets.map((a) => (
+                                            <option key={a.id || a._id} value={a.id || a._id}>
+                                                {a.name} ({a.asset_type || 'Barrier'})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+                            <div>
+                                <label className="block text-xs text-text-muted mb-1.5">Latitude</label>
+                                <input
+                                    type="number"
+                                    step="any"
+                                    placeholder="e.g. 23.4431"
+                                    value={form.lat}
+                                    onChange={(e) => setForm((p) => ({ ...p, lat: e.target.value }))}
+                                    className={inputCls}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs text-text-muted mb-1.5">Longitude</label>
+                                <input
+                                    type="number"
+                                    step="any"
+                                    placeholder="e.g. 85.1221"
+                                    value={form.lng}
+                                    onChange={(e) => setForm((p) => ({ ...p, lng: e.target.value }))}
+                                    className={inputCls}
+                                />
+                            </div>
+                            {!isGateway && (
+                                <div>
+                                    <label className="block text-xs text-text-muted mb-1.5">Rated Load (kN)</label>
+                                    <input
+                                        type="number"
+                                        step="any"
+                                        placeholder="Optional (e.g. 500)"
+                                        value={form.ratedLoadKn}
+                                        onChange={(e) => setForm((p) => ({ ...p, ratedLoadKn: e.target.value }))}
+                                        className={inputCls}
+                                    />
+                                </div>
+                            )}
+                            <div className={isGateway ? 'sm:col-span-2 md:col-span-3' : 'sm:col-span-2 md:col-span-3'}>
+                                <label className="block text-xs text-text-muted mb-1.5">Description / Notes</label>
+                                <input
+                                    type="text"
+                                    placeholder={isGateway ? 'Gateway mounting notes, tower height, SIM details…' : 'Sensor description / installation notes…'}
+                                    value={form.description}
+                                    onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+                                    className={inputCls}
+                                />
+                            </div>
                         </div>
-                        <div>
-                            <label className="block text-xs text-text-muted mb-1.5">Rated Load (kN)</label>
-                            <input
-                                type="number"
-                                step="any"
-                                placeholder="Optional (e.g. 500)"
-                                value={form.ratedLoadKn}
-                                onChange={(e) => setForm((p) => ({ ...p, ratedLoadKn: e.target.value }))}
-                                className={inputCls}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs text-text-muted mb-1.5 flex items-center justify-between">
-                                <span>Latitude</span>
-                                <span className="text-[10px] text-indigo-400">GPS Coord</span>
-                            </label>
-                            <input
-                                type="number"
-                                step="any"
-                                placeholder="e.g. 18.2721"
-                                value={form.lat}
-                                onChange={(e) => setForm((p) => ({ ...p, lat: e.target.value }))}
-                                className={inputCls}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs text-text-muted mb-1.5 flex items-center justify-between">
-                                <span>Longitude</span>
-                                <span className="text-[10px] text-indigo-400">GPS Coord</span>
-                            </label>
-                            <input
-                                type="number"
-                                step="any"
-                                placeholder="e.g. 83.0784"
-                                value={form.lng}
-                                onChange={(e) => setForm((p) => ({ ...p, lng: e.target.value }))}
-                                className={inputCls}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs text-text-muted mb-1.5">Description</label>
-                            <input
-                                type="text"
-                                placeholder="Sensor description / notes"
-                                value={form.description}
-                                onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-                                className={inputCls}
-                            />
-                        </div>
-                    </div>
 
-                    <div className="flex items-center justify-between mt-4 pt-3 border-t border-border/50">
-                        <span className="text-[11px] text-text-dim flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5 text-indigo-400" />
-                            Use coordinates to enable interactive map plotting & hazard tracking
-                        </span>
-                        <div className="flex gap-2">
-                            <button
-                                type="button"
-                                onClick={closeForm}
-                                className="px-4 py-2 border border-border rounded-xl text-xs font-semibold hover:bg-surface-3 transition"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="submit"
-                                className={`px-5 py-2 rounded-xl text-xs font-semibold transition ${isDark ? 'bg-white text-black hover:bg-[#ddd]' : 'bg-[#111] text-white hover:bg-[#333]'
+                        <div className="flex items-center justify-between pt-3 border-t border-border/50">
+                            <span className="text-[11px] text-text-dim flex items-center gap-1.5">
+                                <MapPin className="w-3.5 h-3.5 text-indigo-400" />
+                                Only fields needed for the selected type & connectivity are shown
+                            </span>
+                            <div className="flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={closeForm}
+                                    className="px-4 py-2 border border-border rounded-xl text-xs font-semibold hover:bg-surface-3 transition"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className={`px-5 py-2 rounded-xl text-xs font-semibold transition ${
+                                        isGateway
+                                            ? 'bg-cyan-600 text-white hover:bg-cyan-500'
+                                            : (isDark ? 'bg-white text-black hover:bg-[#ddd]' : 'bg-[#111] text-white hover:bg-[#333]')
                                     }`}
-                            >
-                                {editDevice ? 'Save Changes' : 'Create Device'}
-                            </button>
+                                >
+                                    {editDevice
+                                        ? 'Save Changes'
+                                        : (isGateway ? 'Create Gateway' : 'Create Sensor')}
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                </form>
-            )}
+                    </form>
+                );
+            })()}
 
             {/* Toolbar: Search, Status Filters, View Mode Switcher */}
             <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
@@ -618,6 +851,28 @@ export default function DevicesPage() {
                             onChange={(e) => setSearch(e.target.value)}
                             className="w-full pl-10 pr-4 py-2.5 bg-surface border border-border rounded-xl text-xs focus:outline-none focus:border-border transition"
                         />
+                    </div>
+
+                    {/* Type Filter Badges (Sensors / Gateways / 4G / LoRaWAN) */}
+                    <div className="hidden lg:flex items-center gap-1 bg-surface border border-border rounded-xl p-1">
+                        {[
+                            ['ALL', 'All'],
+                            ['SENSOR', 'Sensors'],
+                            ['GATEWAY', 'Gateways'],
+                            ['LORAWAN', 'LoRaWAN'],
+                            ['4G', '4G']
+                        ].map(([val, lbl]) => (
+                            <button
+                                key={val}
+                                onClick={() => setTypeFilter(val)}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ${typeFilter === val
+                                    ? (val === 'GATEWAY' ? 'bg-cyan-600 text-white' : isDark ? 'bg-white/15 text-white' : 'bg-slate-900 text-white')
+                                    : 'text-text-muted hover:text-text'
+                                    }`}
+                            >
+                                {lbl}
+                            </button>
+                        ))}
                     </div>
 
                     {/* Status Filter Badges */}
@@ -996,6 +1251,15 @@ export default function DevicesPage() {
                                     >
                                         <Edit3 className="w-3.5 h-3.5" />
                                     </button>
+                                    {isSuperAdmin && (
+                                        <button
+                                            onClick={(e) => handleDelete(selectedMapDevice._id, e)}
+                                            className="p-2 rounded-xl border border-rose-500/30 hover:bg-rose-500/15 text-danger transition"
+                                            title="Delete Device (Super Admin Only)"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         )}
@@ -1029,15 +1293,30 @@ export default function DevicesPage() {
                                 <div className="p-5 pb-4 flex flex-col flex-1 gap-3.5">
                                     {/* Header row */}
                                     <div className="flex items-center gap-3">
-                                        <div className="w-[44px] h-[44px] rounded-[14px] flex items-center justify-center transition-transform duration-300 group-hover:scale-110 bg-indigo-500/10 border border-indigo-500/20 shrink-0">
-                                            <Cpu className="w-[20px] h-[20px] text-indigo-500" />
+                                        <div className={`w-[44px] h-[44px] rounded-[14px] flex items-center justify-center transition-transform duration-300 group-hover:scale-110 border shrink-0 ${(d.device_type || d.deviceType) === 'GATEWAY' ? 'bg-cyan-500/10 border-cyan-500/30' : 'bg-indigo-500/10 border-indigo-500/20'}`}>
+                                            {(d.device_type || d.deviceType) === 'GATEWAY'
+                                                ? <Radio className="w-[20px] h-[20px] text-cyan-400" />
+                                                : <Cpu className="w-[20px] h-[20px] text-indigo-500" />}
                                         </div>
 
                                         <div className="flex-1 min-w-0">
-                                            <h3 className="font-bold text-[15px] leading-tight truncate">{d.name}</h3>
+                                            <div className="flex items-center gap-1.5">
+                                                <h3 className="font-bold text-[15px] leading-tight truncate">{d.name}</h3>
+                                                {(d.device_type || d.deviceType) === 'GATEWAY' && (
+                                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 shrink-0">GW</span>
+                                                )}
+                                            </div>
                                             <p className="text-[11px] font-mono text-text-dim truncate mt-0.5">{d._id}</p>
                                         </div>
                                     </div>
+                                    {(d.device_type || d.deviceType) === 'GATEWAY' && (
+                                        <div className="flex items-center flex-wrap gap-1.5 text-[10px] font-mono">
+                                            {d.gateway_region && <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400">{d.gateway_region}</span>}
+                                            {d.gateway_backhaul && <span className="px-1.5 py-0.5 rounded bg-surface-2 border border-border/60">{d.gateway_backhaul}</span>}
+                                            {hasValue(d.gateway_range_m) && <span className="px-1.5 py-0.5 rounded bg-surface-2 border border-border/60">{d.gateway_range_m}m</span>}
+                                            {hasValue(d.connectedDeviceCount) && <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-success font-bold">{d.connectedDeviceCount} Node(s)</span>}
+                                        </div>
+                                    )}
 
                                     {/* Org / Site / Comm line */}
                                     <div className="flex items-center justify-between gap-2 -mt-1">
@@ -1189,13 +1468,25 @@ export default function DevicesPage() {
                                     </div>
                                 </div>
 
-                                {/* Edit button */}
-                                <button
-                                    onClick={(e) => handleEditClick(d, e)}
-                                    className="absolute top-3 right-3 p-1.5 rounded-lg text-text-dim hover:text-text bg-surface-2 border border-border transition-all duration-200 opacity-0 group-hover:opacity-100 z-10"
-                                >
-                                    <Edit3 className="w-3 h-3" />
-                                </button>
+                                {/* Edit & Super Admin Delete buttons */}
+                                <div className="absolute top-3 right-3 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-all duration-200 z-10">
+                                    <button
+                                        onClick={(e) => handleEditClick(d, e)}
+                                        className="p-1.5 rounded-lg text-text-dim hover:text-text bg-surface-2 border border-border"
+                                        title="Edit Device"
+                                    >
+                                        <Edit3 className="w-3 h-3" />
+                                    </button>
+                                    {isSuperAdmin && (
+                                        <button
+                                            onClick={(e) => handleDelete(d._id, e)}
+                                            className="p-1.5 rounded-lg text-danger hover:bg-rose-500/15 bg-surface-2 border border-rose-500/30"
+                                            title="Delete Device (Super Admin Only)"
+                                        >
+                                            <Trash2 className="w-3 h-3" />
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         );
                     })}
@@ -1278,10 +1569,17 @@ export default function DevicesPage() {
                                                         return <td key={c.key} className="px-4 py-3 text-text-dim text-xs whitespace-nowrap">{d.lastSeen ? new Date(d.lastSeen).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never'}</td>;
                                                     case 'actions':
                                                         return (
-                                                            <td key={c.key} className="px-4 py-3">
-                                                                <button onClick={(e) => handleEditClick(d, e)} className="p-1.5 rounded-lg hover:bg-surface-3 text-text-dim">
-                                                                    <Edit3 className="w-3.5 h-3.5" />
-                                                                </button>
+                                                            <td key={c.key} className="px-4 py-3 whitespace-nowrap">
+                                                                <div className="flex items-center gap-1">
+                                                                    <button onClick={(e) => handleEditClick(d, e)} className="p-1.5 rounded-lg hover:bg-surface-3 text-text-dim" title="Edit Device">
+                                                                        <Edit3 className="w-3.5 h-3.5" />
+                                                                    </button>
+                                                                    {isSuperAdmin && (
+                                                                        <button onClick={(e) => handleDelete(d._id, e)} className="p-1.5 rounded-lg hover:bg-rose-500/15 text-danger" title="Delete Device (Super Admin Only)">
+                                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                                        </button>
+                                                                    )}
+                                                                </div>
                                                             </td>
                                                         );
                                                     default:

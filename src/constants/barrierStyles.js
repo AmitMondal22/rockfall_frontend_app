@@ -1,6 +1,14 @@
 import { Building2, Grid, Shield, Zap, Boxes } from 'lucide-react';
 
 export const BARRIER_STYLES = {
+  RMC_300A: {
+    name: 'Rockfall Barrier RMC 300/A',
+    lineColor: '#0ea5e9', // Engineered steel ring-net blue
+    glowColor: '#0369a1',
+    dashArray: '10, 4',
+    weight: 7,
+    Icon: Shield
+  },
   FENCE_BARRIER: {
     name: 'Flexible Catch Fence',
     lineColor: '#f59e0b', // Amber/gold steel

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { PageListSkeleton } from '../components/Skeleton';
 import { useTheme } from '../hooks/useTheme';
+import RockfallMapPanel from '../components/RockfallMapPanel';
 
 export default function ProjectDashboardPage() {
   const { id } = useParams();
@@ -175,6 +176,28 @@ export default function ProjectDashboardPage() {
         </div>
       </div>
 
+      {/* Interactive Project Rockfall Monitoring Map (scoped to this project) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-sm font-bold flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-indigo-400" />
+            Project Interactive 3D Map — {project.name}
+          </h2>
+          <span className="text-xs text-text-dim font-mono">
+            {locations.length} sites · {assets.length} assets · {devices.length} devices
+          </span>
+        </div>
+        <RockfallMapPanel
+          scopeType="project"
+          scopeProjectId={id}
+          scopeLabel={project.name}
+          height="560px"
+          minHeight="520px"
+          showLocationFilter
+          showAssetFilter
+        />
+      </div>
+
       {/* Hierarchical Tree Sections */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Sites / Locations List */}
@@ -228,29 +251,39 @@ export default function ProjectDashboardPage() {
           </div>
 
           <div className="space-y-2.5 max-h-96 overflow-y-auto">
-            {assets.map((ast) => (
-              <div
-                key={ast.id || ast._id}
-                onClick={() => navigate(`/assets`)}
-                className="p-3.5 rounded-2xl border border-border bg-surface-2 hover:bg-surface-3 hover:border-amber-500/40 transition cursor-pointer flex items-center justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-xs">{ast.name}</h3>
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                      {ast.asset_type || 'FENCE_BARRIER'}
-                    </span>
+            {assets.map((ast) => {
+              const aId = ast.id || ast._id;
+              return (
+                <div
+                  key={aId}
+                  onClick={() => navigate(`/assets/${encodeURIComponent(aId)}`)}
+                  className="p-3.5 rounded-2xl border border-border bg-surface-2 hover:bg-surface-3 hover:border-amber-500/40 transition cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-bold text-xs truncate">{ast.name}</h3>
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        {ast.asset_type || 'FENCE_BARRIER'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-text-dim mt-0.5">Status: {ast.status || 'OPERATIONAL'}</p>
                   </div>
-                  <p className="text-[11px] text-text-dim mt-0.5">Status: {ast.status || 'OPERATIONAL'}</p>
+                  <div className="flex items-center gap-2 text-xs shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); navigate(`/assets/${encodeURIComponent(aId)}/3d`); }}
+                      className="px-2 py-1 rounded-lg bg-cyan-600/20 text-cyan-400 border border-cyan-500/30 text-[10px] font-bold hover:bg-cyan-600/30"
+                    >
+                      3D
+                    </button>
+                    <span className="font-bold font-mono text-emerald-400 flex items-center gap-1">
+                      <Cpu className="w-3 h-3" /> {ast.devices?.length || 0}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-text-dim" />
+                  </div>
                 </div>
-                <div className="flex items-center gap-3 text-xs">
-                  <span className="font-bold font-mono text-emerald-400 flex items-center gap-1">
-                    <Cpu className="w-3 h-3" /> {ast.devices?.length || 0} sensors
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-text-dim" />
-                </div>
-              </div>
-            ))}
+              );
+            })}
 
             {assets.length === 0 && (
               <p className="text-center py-8 text-xs text-text-dim">No Assets created under this project.</p>

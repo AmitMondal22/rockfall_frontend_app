@@ -19,6 +19,7 @@ const HistoricalDataPage = lazy(() => import('./pages/HistoricalDataPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const AssetManagementPage = lazy(() => import('./pages/AssetManagementPage'));
 const AssetDetailsPage = lazy(() => import('./pages/AssetDetailsPage'));
+const Asset3DViewPage = lazy(() => import('./pages/Asset3DViewPage'));
 const AddBarrierAssetPage = lazy(() => import('./pages/AddBarrierAssetPage'));
 const AlertsPage = lazy(() => import('./pages/AlertsPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
@@ -47,6 +48,7 @@ function AppRoutes() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/assets/new" element={<AddBarrierAssetPage />} />
         <Route path="/assets/:id/edit" element={<AddBarrierAssetPage />} />
+        <Route path="/assets/:id/3d" element={<Asset3DViewPage />} />
         <Route path="/assets/:id" element={<AssetDetailsPage />} />
         <Route path="/assets" element={<AssetManagementPage />} />
         <Route path="/alerts" element={<AlertsPage />} />
