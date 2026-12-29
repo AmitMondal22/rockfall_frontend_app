@@ -269,7 +269,7 @@ export default function HistoricalDataPage() {
     }).length;
     const peakVals = normalizedEvents.map(e => e.fields.peak_g).filter(hasValue);
     const maxPeakG = peakVals.length ? Math.max(...peakVals) : null;
-    const battVals = normalizedEvents.map(e => battPct(e.fields.battery)).filter(hasValue);
+    const battVals = normalizedEvents.map(e => battPct(e.fields.battery, e.fields.battery_mv)).filter(hasValue);
     const avgBattery = battVals.length ? (battVals.reduce((s, v) => s + v, 0) / battVals.length).toFixed(1) : null;
     const rssiVals = normalizedEvents.map(e => e.fields.rssi).filter(hasValue);
     const avgRssi = rssiVals.length ? Math.round(rssiVals.reduce((s, v) => s + v, 0) / rssiVals.length) : null;
@@ -795,7 +795,7 @@ export default function HistoricalDataPage() {
                                                         case 'mean_g':
                                                             return <td key={c.key} className="px-4 py-3 font-mono text-xs whitespace-nowrap">{hasValue(f.mean_g) ? Number(f.mean_g).toFixed(3) : ''}</td>;
                                                         case 'battery':
-                                                            return <td key={c.key} className="px-4 py-3 text-xs whitespace-nowrap">{battPct(f.battery) != null ? `${battPct(f.battery)}%` : ''}</td>;
+                                                            return <td key={c.key} className="px-4 py-3 text-xs whitespace-nowrap">{(hasValue(f.battery) || hasValue(f.battery_mv)) ? (hasValue(f.battery_mv) ? `${(Number(f.battery_mv) / 1000).toFixed(3)} V` : `${battPct(f.battery)}%`) : ''}</td>;
                                                         case 'csq':
                                                             return <td key={c.key} className="px-4 py-3 whitespace-nowrap">{csqPct(f.csq) != null ? <div className="flex items-center gap-1 text-xs"><Signal className="w-3.5 h-3.5 text-text-dim" />{csqPct(f.csq)}</div> : ''}</td>;
                                                         case 'rssi':

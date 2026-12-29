@@ -311,10 +311,19 @@ export default function DeviceDetailsPage() {
 
         return {
             battery: pick('battery', device?.battery),
+            battery_mv: pick('battery_mv', device?.battery_mv),
             csq: pick('csq', device?.csq),
             rssi: pick('rssi', device?.rssi),
             snr: pick('snr', device?.snr),
             f_port: pick('f_port', device?.f_port),
+            f_cnt: pick('f_cnt', device?.f_cnt),
+            dr: pick('dr', device?.dr),
+            frequency: pick('frequency', device?.frequency),
+            spreading_factor: pick('spreading_factor', device?.spreading_factor),
+            bandwidth: pick('bandwidth', device?.bandwidth),
+            gateway_id: pick('gateway_id', device?.gateway_id),
+            dev_addr: pick('dev_addr', device?.dev_addr),
+            packet_length: pick('packet_length', device?.packet_length),
             version: pick('version'),
             packet_type: pick('packet_type', device?.lastPacketType || device?.last_packet_type),
             packet_type_code: pick('packet_type_code'),
@@ -553,10 +562,12 @@ export default function DeviceDetailsPage() {
 
     // Dynamic Primary KPI Cards (ONLY shown when available!)
     const primaryCards = [
-        hasValue(latest.battery) && {
+        (hasValue(latest.battery) || hasValue(latest.battery_mv)) && {
             label: 'Battery',
-            value: battPct(latest.battery),
-            sub: `${Number(latest.battery).toFixed(2)} V`,
+            value: battPct(latest.battery, latest.battery_mv),
+            sub: hasValue(latest.battery_mv)
+                ? `${(Number(latest.battery_mv) / 1000).toFixed(3)} V (${latest.battery_mv} mV)`
+                : `${Number(latest.battery).toFixed(2)} V`,
             icon: Battery,
             color: 'text-success'
         },
@@ -643,11 +654,20 @@ export default function DeviceDetailsPage() {
         hasValue(latest.version) && ['Protocol Version', `v${latest.version}`],
         hasValue(latest.packet_type_code) && ['Packet Type Code', String(latest.packet_type_code)],
         hasValue(latest.packet_type) && ['Packet Type', latest.packet_type],
+        hasValue(latest.packet_length) && ['Packet Length', `${latest.packet_length} bytes`],
         hasValue(latest.source) && ['Source', latest.source],
         hasValue(latest.sequence) && ['Sequence #', String(latest.sequence)],
+        hasValue(latest.f_cnt) && ['Frame Counter (FCnt)', String(latest.f_cnt)],
         hasValue(latest.f_port) && ['FPort', String(latest.f_port)],
+        hasValue(latest.dr) && ['Data Rate (DR)', `DR${latest.dr}`],
+        hasValue(latest.frequency) && ['Frequency', `${(Number(latest.frequency) / 1e6).toFixed(3)} MHz`],
+        hasValue(latest.spreading_factor) && ['Spreading Factor', `SF${latest.spreading_factor}`],
+        hasValue(latest.bandwidth) && ['Bandwidth', `${latest.bandwidth} kHz`],
         hasValue(latest.rssi) && ['RSSI', `${latest.rssi} dBm`],
         hasValue(latest.snr) && ['SNR', `${Number(latest.snr).toFixed(1)} dB`],
+        hasValue(latest.gateway_id) && ['Gateway ID', latest.gateway_id],
+        hasValue(latest.dev_addr) && ['DevAddr', latest.dev_addr],
+        hasValue(latest.battery_mv) && ['Battery (mV)', `${latest.battery_mv} mV (${(Number(latest.battery_mv) / 1000).toFixed(3)} V)`],
         hasValue(latest.flags_byte) && ['Flags Byte', `${formatFlagsHex(latest.flags_byte)} (${latest.flags_byte})`],
         hasValue(latest.raw_hex) && ['Raw Hex', latest.raw_hex],
         hasValue(latest.raw_base64) && ['Raw Base64', latest.raw_base64]
@@ -762,7 +782,9 @@ export default function DeviceDetailsPage() {
             case 'mean_g':
                 return hasValue(f.mean_g) ? <span className="font-mono">{Number(f.mean_g).toFixed(3)}</span> : null;
             case 'battery':
-                return hasValue(f.battery) ? battPct(f.battery) : null;
+                return (hasValue(f.battery) || hasValue(f.battery_mv))
+                    ? (hasValue(f.battery_mv) ? `${(Number(f.battery_mv) / 1000).toFixed(3)} V` : battPct(f.battery))
+                    : null;
             case 'csq':
                 return hasValue(f.csq) ? csqPct(f.csq) : null;
             case 'rssi':

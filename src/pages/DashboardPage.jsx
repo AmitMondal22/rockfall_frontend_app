@@ -223,7 +223,7 @@ export default function DashboardPage() {
                                                 </div>
                                                 {(battPct(d.battery) != null || csqPct(d.csq) != null || hasValue(d.rssi) || hasValue(d.lastEvent?.peak_g)) && (
                                                     <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-700">
-                                                        {battPct(d.battery) != null && <div>Battery: <b>{battPct(d.battery)}%</b></div>}
+                                                        {battPct(d.battery, d.battery_mv) != null && <div>Battery: <b>{battPct(d.battery, d.battery_mv)}%</b></div>}
                                                         {csqPct(d.csq) != null && <div>Signal: <b>{csqPct(d.csq)}</b></div>}
                                                         {hasValue(d.rssi) && <div>RSSI: <b>{d.rssi} dBm</b></div>}
                                                         {hasValue(d.lastEvent?.peak_g) && <div>Peak G: <b>{Number(d.lastEvent.peak_g).toFixed(3)}</b></div>}
@@ -260,7 +260,7 @@ export default function DashboardPage() {
                                     {[
                                         hasValue(selected.status) && { label: 'Status', value: selected.status, icon: Activity, valueClass: statusText[selected.status] || '' },
                                         hasValue(selected.communication_type || selected.communicationType) && { label: 'Comm Type', value: selected.communication_type || selected.communicationType, icon: Radio, valueClass: 'text-indigo-400' },
-                                        battPct(selected.battery) != null && { label: 'Battery', value: `${battPct(selected.battery)}%`, icon: Battery, valueClass: battPct(selected.battery) < 20 ? 'text-danger' : 'text-success' },
+                                        battPct(selected.battery, selected.battery_mv) != null && { label: 'Battery', value: `${battPct(selected.battery, selected.battery_mv)}%`, icon: Battery, valueClass: battPct(selected.battery, selected.battery_mv) < 20 ? 'text-danger' : 'text-success' },
                                         csqPct(selected.csq) != null && { label: 'Signal (CSQ)', value: csqPct(selected.csq), icon: Signal, valueClass: 'text-info' },
                                         hasValue(selected.rssi) && { label: 'RSSI', value: `${selected.rssi} dBm`, icon: Radio, valueClass: 'text-indigo-400' },
                                         hasValue(selected.snr) && { label: 'SNR', value: `${Number(selected.snr).toFixed(1)} dB`, icon: Signal, valueClass: 'text-cyan-400' },

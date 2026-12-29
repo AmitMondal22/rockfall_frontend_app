@@ -23,14 +23,19 @@ export const toNumberOrNull = (val) => {
     return Number.isNaN(n) ? null : n;
 };
 
-export const battPctValue = (v) => {
+export const battPctValue = (v, batteryMv = null) => {
+    const mv = toNumberOrNull(batteryMv);
+    if (mv !== null) {
+        // 3.7V Li-ion/LiPo cell range: 3000 mV (0%) to 4200 mV (100%)
+        return Math.max(0, Math.min(100, Math.round(((mv - 3000) / 1200) * 100)));
+    }
     const n = toNumberOrNull(v);
     if (n === null) return null;
     return Math.max(0, Math.min(100, Math.round((n / 13) * 100)));
 };
 
-export const battPct = (v) => {
-    const pct = battPctValue(v);
+export const battPct = (v, batteryMv = null) => {
+    const pct = battPctValue(v, batteryMv);
     return pct === null ? null : `${pct}%`;
 };
 
@@ -185,11 +190,20 @@ export const extractPacketFields = (record = {}, fallbackRaw = null) => {
         dropped_packets: toNumberOrNull(pickAvailable(r.dropped_packets, rp.dropped_packets)),
         energy_g2: toNumberOrNull(pickAvailable(r.energy_g2, rp.energy_g2)),
         mean_g: toNumberOrNull(pickAvailable(r.mean_g, rp.mean_g)),
-        battery: toNumberOrNull(pickAvailable(r.battery, rp.battery)),
+        battery: toNumberOrNull(pickAvailable(r.battery, rp.battery_v, rp.battery)),
+        battery_mv: toNumberOrNull(pickAvailable(r.battery_mv, rp.battery_mv)),
         csq: toNumberOrNull(pickAvailable(r.csq)),
         rssi: toNumberOrNull(pickAvailable(r.rssi, rp.rssi)),
         snr: toNumberOrNull(pickAvailable(r.snr, rp.snr)),
         f_port: toNumberOrNull(pickAvailable(r.f_port, rp.f_port)),
+        f_cnt: toNumberOrNull(pickAvailable(r.f_cnt, rp.f_cnt)),
+        dr: toNumberOrNull(pickAvailable(r.dr, rp.dr)),
+        frequency: toNumberOrNull(pickAvailable(r.frequency, rp.frequency)),
+        spreading_factor: toNumberOrNull(pickAvailable(r.spreading_factor, rp.spreading_factor)),
+        bandwidth: toNumberOrNull(pickAvailable(r.bandwidth, rp.bandwidth)),
+        gateway_id: pickAvailable(r.gateway_id, rp.gateway_id),
+        dev_addr: pickAvailable(r.dev_addr, rp.dev_addr),
+        packet_length: toNumberOrNull(pickAvailable(r.packet_length, rp.packet_length)),
         flags_byte: toNumberOrNull(pickAvailable(r.flags_byte, rp.flags_byte)),
         raw_hex: pickAvailable(r.raw_hex, rp.raw_hex),
         raw_base64: pickAvailable(r.raw_base64, rp.raw_base64),
@@ -224,11 +238,12 @@ export const detectAvailableColumns = (rows = []) => {
         if (hasValue(f.dropped_packets)) available.add('dropped_packets');
         if (hasValue(f.energy_g2)) available.add('energy_g2');
         if (hasValue(f.mean_g)) available.add('mean_g');
-        if (hasValue(f.battery)) available.add('battery');
+        if (hasValue(f.battery) || hasValue(f.battery_mv)) available.add('battery');
         if (hasValue(f.csq)) available.add('csq');
         if (hasValue(f.rssi)) available.add('rssi');
         if (hasValue(f.snr)) available.add('snr');
         if (hasValue(f.f_port)) available.add('f_port');
+        if (hasValue(f.f_cnt)) available.add('f_cnt');
         if (f.hasFlags) available.add('flags');
     }
     return available;

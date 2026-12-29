@@ -698,7 +698,7 @@ export default function DevicesPage() {
                             {filtered.map((d) => {
                                 const dId = d._id || d.id;
                                 const isSelected = selectedMapDevice?._id === dId;
-                                const bat = battPct(d.battery);
+                                const bat = battPct(d.battery, d.battery_mv);
                                 const sig = d.csq != null ? Math.round((d.csq / 31) * 100) : null;
                                 const hasCoords = d.lat != null && d.lng != null && !isNaN(Number(d.lat)) && !isNaN(Number(d.lng));
 
@@ -872,7 +872,7 @@ export default function DevicesPage() {
                                                 <p className="text-[10px] font-mono text-slate-500 mt-0.5">{dId}</p>
 
                                                 <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-700">
-                                                    {battPct(d.battery) != null && <div>Battery: <b>{battPct(d.battery)}%</b></div>}
+                                                    {battPct(d.battery, d.battery_mv) != null && <div>Battery: <b>{battPct(d.battery, d.battery_mv)}%</b></div>}
                                                     {csqPct(d.csq) != null && <div>Signal: <b>{csqPct(d.csq)}</b></div>}
                                                     {hasValue(d.rssi) && <div>RSSI: <b>{d.rssi} dBm</b></div>}
                                                     {hasValue(d.snr) && <div>SNR: <b>{Number(d.snr).toFixed(1)} dB</b></div>}
@@ -931,10 +931,10 @@ export default function DevicesPage() {
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-2 mt-3 pt-2 border-t border-border/50 text-[11px]">
-                                    {battPct(selectedMapDevice.battery) != null && (
+                                    {battPct(selectedMapDevice.battery, selectedMapDevice.battery_mv) != null && (
                                         <div className="flex items-center gap-1.5 text-text-muted">
                                             <Battery className="w-3.5 h-3.5 text-text-dim" />
-                                            <span>Battery: <b className="text-text">{battPct(selectedMapDevice.battery)}%</b></span>
+                                            <span>Battery: <b className="text-text">{battPct(selectedMapDevice.battery, selectedMapDevice.battery_mv)}%</b></span>
                                         </div>
                                     )}
                                     {csqPct(selectedMapDevice.csq) != null && (
@@ -1005,7 +1005,7 @@ export default function DevicesPage() {
             {viewMode === 'card' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                     {filtered.map((d, ci) => {
-                        const bat = battPct(d.battery);
+                        const bat = battPct(d.battery, d.battery_mv);
                         const sig = d.csq != null ? Math.round((d.csq / 31) * 100) : null;
                         const evtType = d.lastEvent?.type;
                         const EvtIcon = EVT_ICONS[evtType] || Zap;
@@ -1209,7 +1209,7 @@ export default function DevicesPage() {
                     { key: 'dev_eui', label: 'DevEUI', show: filtered.some(d => hasValue(d.dev_eui || d.devEui)) },
                     { key: 'comm', label: 'Comm', show: filtered.some(d => hasValue(d.communication_type || d.communicationType)) },
                     { key: 'site', label: 'Organization / Site', always: true },
-                    { key: 'battery', label: 'Battery', show: filtered.some(d => battPct(d.battery) != null) },
+                    { key: 'battery', label: 'Battery', show: filtered.some(d => battPct(d.battery, d.battery_mv) != null) },
                     { key: 'csq', label: 'CSQ', show: filtered.some(d => csqPct(d.csq) != null) },
                     { key: 'rssi', label: 'RSSI', show: filtered.some(d => hasValue(d.rssi)) },
                     { key: 'snr', label: 'SNR', show: filtered.some(d => hasValue(d.snr)) },
@@ -1255,7 +1255,7 @@ export default function DevicesPage() {
                                                     case 'site':
                                                         return <td key={c.key} className="px-4 py-3 text-text-muted text-xs whitespace-nowrap">{d.location || d.organizationId || ''}</td>;
                                                     case 'battery':
-                                                        return <td key={c.key} className="px-4 py-3 whitespace-nowrap">{battPct(d.battery) != null ? <div className="flex items-center gap-1.5 text-xs"><Battery className="w-3.5 h-3.5 text-text-dim" />{battPct(d.battery)}%</div> : ''}</td>;
+                                                        return <td key={c.key} className="px-4 py-3 whitespace-nowrap">{battPct(d.battery, d.battery_mv) != null ? <div className="flex items-center gap-1.5 text-xs"><Battery className="w-3.5 h-3.5 text-text-dim" />{battPct(d.battery, d.battery_mv)}%</div> : ''}</td>;
                                                     case 'csq':
                                                         return <td key={c.key} className="px-4 py-3 whitespace-nowrap">{csqPct(d.csq) != null ? <div className="flex items-center gap-1.5 text-xs"><Signal className="w-3.5 h-3.5 text-text-dim" />{csqPct(d.csq)}</div> : ''}</td>;
                                                     case 'rssi':
