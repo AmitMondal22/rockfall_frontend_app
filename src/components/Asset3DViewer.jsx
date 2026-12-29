@@ -885,7 +885,15 @@ export default function Asset3DViewer({
                     }
 
                     if (showLabels || isSel) {
-                        const tag = !hasGw ? `${dev.name || dev.id} · NO GW` : (dev.name || dev.id);
+                        const liveParts = [];
+                        if (hasValue(dev.peak_g)) liveParts.push(`${Number(dev.peak_g).toFixed(1)}G`);
+                        const bVal = hasValue(dev.battery_mv)
+                            ? `${Math.max(0, Math.min(100, Math.round(((Number(dev.battery_mv) - 3000) / 1200) * 100)))}%`
+                            : (hasValue(dev.battery) && Number(dev.battery) <= 13 ? `${Math.max(0, Math.min(100, Math.round((Number(dev.battery) / 13) * 100)))}%` : null);
+                        if (bVal) liveParts.push(bVal);
+                        if (hasValue(dev.rssi)) liveParts.push(`${dev.rssi}dBm`);
+                        if (!hasGw) liveParts.push('NO GW');
+                        const tag = liveParts.length > 0 ? `${dev.name || dev.id} · ${liveParts.join(' · ')}` : (dev.name || dev.id);
                         drawPill(
                             ctx,
                             sp.x,
@@ -924,16 +932,39 @@ export default function Asset3DViewer({
             }
 
             if (showRuler) {
+                const spacing = (lengthM / Math.max(1, pillarCount - 1)).toFixed(1);
+                const rulerParts = [
+                    config.modelName || modelType,
+                    hasValue(config.capacityKj) ? `${config.capacityKj} kJ` : null,
+                    `L ${lengthM}m`,
+                    `H ${heightM}m`,
+                    `${pillarCount}P (${spacing}m c/c)`,
+                    isRmc ? `DM ${dmM}m · DV ${dvM}m · DL ${dlM}m` : null,
+                    hasValue(config.bearingDeg) ? `Line ${Math.round(Number(config.bearingDeg))}°` : null,
+                    hasValue(config.facingDeg) ? `Face ${Math.round(Number(config.facingDeg))}°` : null
+                ].filter(Boolean);
+
                 const midRuler = project([0, 0.2, 3.6]);
                 if (midRuler) {
-                    const spacing = (lengthM / Math.max(1, pillarCount - 1)).toFixed(1);
-                    drawPill(ctx, midRuler.x, midRuler.y, `Span ${lengthM}m · ${pillarCount} Pillars · ${spacing}m c/c · H ${heightM}m`, 'rgba(15,23,42,0.82)', '#38bdf8', '#e0f2fe');
+                    drawPill(ctx, midRuler.x, midRuler.y, rulerParts.join(' · '), 'rgba(15,23,42,0.86)', '#38bdf8', '#e0f2fe');
+                }
+
+                // Height (H) callout beside first post (MES)
+                if (pillars[0]) {
+                    const hPt = project([pillars[0].x - 1.4, heightM * 0.52, pillars[0].leanZ * 0.5]);
+                    if (hPt) drawPill(ctx, hPt.x, hPt.y, `H=${heightM}m`, 'rgba(15,23,42,0.82)', '#f59e0b', '#fef3c7');
+                }
+                // Upslope DM anchor distance callout
+                if (isRmc && pillars[Math.floor(pillars.length / 2)]) {
+                    const mp = pillars[Math.floor(pillars.length / 2)];
+                    const dmPt = project([mp.x, 0.4, -dmM * 0.55]);
+                    if (dmPt) drawPill(ctx, dmPt.x, dmPt.y, `DM=${dmM}m`, 'rgba(15,23,42,0.82)', '#22c55e', '#dcfce7');
                 }
             }
 
-            // 8. Axis Orientation Gizmo (bottom-left)
+            // 8. Axis Orientation Gizmo (kept clear above floating bottom-left camera bar)
             const gzX = 48;
-            const gzY = height - 48;
+            const gzY = height - 92;
             const axisLen = 28;
             const axes = [
                 { dir: [1, 0, 0], label: 'X', col: '#ef4444' },

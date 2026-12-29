@@ -79,22 +79,42 @@ export default function Asset3DViewPage() {
     const [asset, setAsset] = useState(null);
     const [config, setConfig] = useState({
         modelType: 'RMC_300A',
+        modelName: 'RMC 300/A',
+        capacityKj: null,
         lengthM: 30,
         heightM: 5.0,
+        spanM: 10,
         pillarCount: 4,
         dmM: 5.0,
         dvM: 1.5,
         dlM: 5.0,
         maxDropM: 0.5,
         slopeAngleDeg: 0,
+        bearingDeg: null,
+        facingDeg: null,
+        startLat: null,
+        startLng: null,
+        endLat: null,
+        endLng: null,
         wireRows: 4,
         meshStyle: 'RING',
         foundationStyle: 'SOLID_ROCK',
+        postProfile: 'HEA160 (S275JR)',
+        basePlateSpec: '400×550×15 mm (S235JR)',
+        cableDiameterMm: 20,
+        dissipatorCableMm: 22,
+        dissipatorModel: 'A.A./700/04/X',
+        mainNetType: 'ASM 3-4-350/300 (Ø350mm)',
+        secondaryNetType: 'Hex 8×10 Ø2.20mm',
+        shackleSpec: 'M20 U-Shackle',
+        clampSpec: 'U-Bolt EN 13411-5',
         showSecondaryNet: true,
         showEnergyDissipators: true,
         showDownslopeAnchor: false,
+        offsetAngleDeg: 0,
         terrainDepthM: 22
     });
+    const [showValuesCard, setShowValuesCard] = useState(true);
     const [devices, setDevices] = useState([]);
     const [gateways, setGateways] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -145,22 +165,42 @@ export default function Asset3DViewPage() {
             const res = await api.assets.getScene3D(id);
             setAsset(res.asset);
             const s = res.scene3d || {};
+            const sp = res.asset?.specifications || {};
             setConfig({
                 modelType: s.modelType || 'RMC_300A',
-                lengthM: Number(s.lengthM) || 30,
-                heightM: Number(s.heightM) || 5.0,
-                pillarCount: Math.max(2, Math.round(Number(s.pillarCount) || 4)),
-                dmM: Number(s.dmM) || 5.0,
-                dvM: Number(s.dvM) || 1.5,
-                dlM: Number(s.dlM) || 5.0,
-                maxDropM: Number(s.maxDropM) || 0.5,
-                slopeAngleDeg: Number(s.slopeAngleDeg) || 0,
-                wireRows: Number(s.wireRows) || 4,
-                meshStyle: s.meshStyle || 'RING',
-                foundationStyle: s.foundationStyle || 'SOLID_ROCK',
-                showSecondaryNet: s.showSecondaryNet !== false,
-                showEnergyDissipators: s.showEnergyDissipators !== false,
-                showDownslopeAnchor: Boolean(s.showDownslopeAnchor),
+                modelName: s.modelName || sp.modelName || 'RMC 300/A',
+                capacityKj: hasValue(s.capacityKj ?? sp.capacityKj) ? Number(s.capacityKj ?? sp.capacityKj) : null,
+                lengthM: Number(s.lengthM ?? sp.lengthM) || 30,
+                heightM: Number(s.heightM ?? sp.heightM) || 5.0,
+                spanM: Number(s.spanM ?? sp.spanM) || 10,
+                pillarCount: Math.max(2, Math.round(Number(s.pillarCount ?? sp.pillarCount) || 4)),
+                dmM: Number(s.dmM ?? sp.dmM) || 5.0,
+                dvM: Number(s.dvM ?? sp.dvM) || 1.5,
+                dlM: Number(s.dlM ?? sp.dlM) || 5.0,
+                maxDropM: Number(s.maxDropM ?? sp.maxDropM) || 0.5,
+                slopeAngleDeg: Number(s.slopeAngleDeg ?? sp.slopeAngleDeg) || 0,
+                bearingDeg: hasValue(s.bearingDeg ?? sp.bearingDeg) ? Number(s.bearingDeg ?? sp.bearingDeg) : null,
+                facingDeg: hasValue(s.facingDeg ?? sp.facingDeg) ? Number(s.facingDeg ?? sp.facingDeg) : null,
+                startLat: s.startLat ?? sp.startLat ?? null,
+                startLng: s.startLng ?? sp.startLng ?? null,
+                endLat: s.endLat ?? sp.endLat ?? null,
+                endLng: s.endLng ?? sp.endLng ?? null,
+                wireRows: Number(s.wireRows ?? sp.wireRows) || 4,
+                meshStyle: s.meshStyle || sp.meshStyle || 'RING',
+                foundationStyle: s.foundationStyle || sp.foundationStyle || 'SOLID_ROCK',
+                postProfile: s.postProfile || sp.postProfile || 'HEA160 (S275JR)',
+                basePlateSpec: s.basePlateSpec || sp.basePlateSpec || '400×550×15 mm (S235JR)',
+                cableDiameterMm: Number(s.cableDiameterMm ?? sp.cableDiameterMm) || 20,
+                dissipatorCableMm: Number(s.dissipatorCableMm ?? sp.dissipatorCableMm) || 22,
+                dissipatorModel: s.dissipatorModel || sp.dissipatorModel || 'A.A./700/04/X',
+                mainNetType: s.mainNetType || sp.mainNetType || 'ASM 3-4-350/300 (Ø350mm)',
+                secondaryNetType: s.secondaryNetType || sp.secondaryNetType || 'Hex 8×10 Ø2.20mm',
+                shackleSpec: s.shackleSpec || sp.shackleSpec || 'M20 U-Shackle',
+                clampSpec: s.clampSpec || sp.clampSpec || 'U-Bolt EN 13411-5',
+                showSecondaryNet: (s.showSecondaryNet ?? sp.showSecondaryNet) !== false,
+                showEnergyDissipators: (s.showEnergyDissipators ?? sp.showEnergyDissipators) !== false,
+                showDownslopeAnchor: Boolean(s.showDownslopeAnchor ?? sp.showDownslopeAnchor),
+                offsetAngleDeg: Number(s.offsetAngleDeg ?? sp.offsetAngleDeg) || 0,
                 terrainDepthM: Number(s.terrainDepthM) || 22
             });
             setDevices(Array.isArray(res.devices) ? res.devices : []);
@@ -204,6 +244,8 @@ export default function Asset3DViewPage() {
                     ...(hasValue(parsed.z_g) ? { z_g: parsed.z_g } : {}),
                     ...(hasValue(parsed.roll_deg) ? { roll_deg: parsed.roll_deg } : {}),
                     ...(hasValue(parsed.pitch_deg) ? { pitch_deg: parsed.pitch_deg } : {}),
+                    ...(hasValue(parsed.peak_g) ? { peak_g: parsed.peak_g } : {}),
+                    ...(hasValue(parsed.energy_g2) ? { energy_g2: parsed.energy_g2 } : {}),
                     ...(hasValue(parsed.dropped_packets) ? { dropped_packets: parsed.dropped_packets } : {}),
                     ...(hasValue(parsed.packet_type) ? { lastPacketType: parsed.packet_type } : {}),
                     ...(hasValue(parsed.sequence) ? { lastSequence: parsed.sequence } : {}),
@@ -400,6 +442,30 @@ export default function Asset3DViewPage() {
             setDrawerOpen(true);
         }
     };
+
+    const designValueRows = useMemo(() => ([
+        ['Model', config.modelName || config.modelType],
+        hasValue(config.capacityKj) && ['Capacity', `${config.capacityKj} kJ`],
+        ['Length × Height', `${config.lengthM} m × ${config.heightM} m`],
+        ['Pillars / Spacing', `${pillarCount} (${pillarSpacing.toFixed(1)} m c/c)`],
+        ['DM (Upslope)', `${config.dmM} m`],
+        ['DV / DL', `${config.dvM} m / ${config.dlM} m`],
+        ['Max Post Drop', `±${config.maxDropM} m`],
+        ['Slope Angle', `${config.slopeAngleDeg}°`],
+        hasValue(config.bearingDeg) && ['Line Bearing', `${Math.round(Number(config.bearingDeg))}°`],
+        hasValue(config.facingDeg) && ['Facing Angle', `${Math.round(Number(config.facingDeg))}°`],
+        ['Foundation', config.foundationStyle],
+        ['Post Profile', config.postProfile],
+        ['Base Plate', config.basePlateSpec],
+        ['Cable Ø', `${config.cableDiameterMm} mm (Diss ${config.dissipatorCableMm} mm)`],
+        ['Dissipator', config.dissipatorModel],
+        ['Main Net', config.mainNetType],
+        config.showSecondaryNet && ['Secondary Net', config.secondaryNetType],
+        ['Shackles', config.shackleSpec],
+        ['Clamps', config.clampSpec],
+        (hasValue(config.startLat) && hasValue(config.startLng)) && ['Start GPS', `${Number(config.startLat).toFixed(5)}, ${Number(config.startLng).toFixed(5)}`],
+        (hasValue(config.endLat) && hasValue(config.endLng)) && ['End GPS', `${Number(config.endLat).toFixed(5)}, ${Number(config.endLng).toFixed(5)}`]
+    ].filter(Boolean)), [config, pillarCount, pillarSpacing]);
 
     if (loading && !asset) {
         return (
@@ -692,6 +758,40 @@ export default function Asset3DViewPage() {
                 </div>
             </div>
 
+            {/* ===== FLOATING BOTTOM-RIGHT: LIVE 3D DESIGN VALUES HUD (visible when drawer closed) ===== */}
+            {!drawerOpen && (
+                <div className="absolute bottom-3 right-3 z-[460] flex flex-col items-end gap-1.5 max-w-[310px]">
+                    {showValuesCard && (
+                        <div className={`w-[290px] max-h-[250px] overflow-y-auto backdrop-blur-xl border rounded-2xl p-2.5 shadow-2xl ${glassCls}`}>
+                            <div className="flex items-center justify-between mb-1.5 pb-1 border-b border-border/50">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                                    3D Design Values
+                                </span>
+                                <button onClick={() => setShowValuesCard(false)} className="text-text-dim hover:text-text" title="Collapse">
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 text-[10px]">
+                                {designValueRows.map(([k, v]) => (
+                                    <div key={k} className="min-w-0">
+                                        <p className="text-[9px] text-text-dim truncate">{k}</p>
+                                        <p className="font-mono font-bold truncate" title={String(v)}>{v}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    {!showValuesCard && (
+                        <button
+                            onClick={() => setShowValuesCard(true)}
+                            className={`backdrop-blur-xl border rounded-xl px-3 py-1.5 shadow-xl text-[10px] font-bold text-cyan-400 hover:border-cyan-500/50 transition ${glassCls}`}
+                        >
+                            3D Values ({designValueRows.length})
+                        </button>
+                    )}
+                </div>
+            )}
+
             {/* ===== FLOATING RIGHT SLIDE-OVER SIDE DRAWER (opens on object select or tab click!) ===== */}
             {drawerOpen && (
                 <div className={`absolute top-16 right-3 bottom-3 w-[320px] sm:w-[355px] max-w-[calc(100%-24px)] z-[480] backdrop-blur-xl border rounded-2xl shadow-2xl flex flex-col overflow-hidden ${glassCls}`}>
@@ -929,6 +1029,19 @@ export default function Asset3DViewPage() {
                                         <p className="text-xs text-text-muted">
                                             Click any <b>Sensor</b>, <b>Gateway</b>, or <b>Pillar</b> in the 3D view to inspect live data and edit mounting.
                                         </p>
+                                        <div className="rounded-xl border border-border bg-surface-2/50 p-3 space-y-2">
+                                            <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                                                All 3D Design Values
+                                            </p>
+                                            <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[10px]">
+                                                {designValueRows.map(([k, v]) => (
+                                                    <div key={k} className="min-w-0 border-b border-border/30 pb-1">
+                                                        <p className="text-[9px] text-text-dim truncate">{k}</p>
+                                                        <p className="font-mono font-bold truncate" title={String(v)}>{v}</p>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
                                         {unlinkedDevices.length > 0 && (
                                             <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-2">
                                                 <p className="text-[11px] font-bold text-warning flex items-center gap-1.5">
