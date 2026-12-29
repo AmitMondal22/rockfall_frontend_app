@@ -253,13 +253,15 @@ export default function DevicesPage() {
         try {
             await api.devices.create({
                 ...form,
-                dev_eui: form.dev_eui || undefined,
+                dev_eui: form.dev_eui || null,
+                organizationId: form.organizationId || null,
+                locationId: form.locationId || null,
                 communication_type: form.communication_type || 'HYBRID',
-                asset_id: form.assetId || undefined,
-                assetId: form.assetId || undefined,
-                lat: form.lat !== '' ? parseFloat(form.lat) : undefined,
-                lng: form.lng !== '' ? parseFloat(form.lng) : undefined,
-                ratedLoadKn: form.ratedLoadKn === '' ? undefined : Number(form.ratedLoadKn)
+                asset_id: form.assetId || null,
+                assetId: form.assetId || null,
+                lat: form.lat !== '' ? parseFloat(form.lat) : null,
+                lng: form.lng !== '' ? parseFloat(form.lng) : null,
+                ratedLoadKn: form.ratedLoadKn === '' ? null : Number(form.ratedLoadKn)
             });
             closeForm();
             loadDevices();
@@ -296,13 +298,13 @@ export default function DevicesPage() {
                 name,
                 dev_eui: dev_eui || null,
                 communication_type: communication_type || 'HYBRID',
-                organizationId,
-                locationId,
-                asset_id: assetId || undefined,
-                assetId: assetId || undefined,
-                lat: lat !== '' ? parseFloat(lat) : undefined,
-                lng: lng !== '' ? parseFloat(lng) : undefined,
-                ratedLoadKn: ratedLoadKn === '' ? undefined : Number(ratedLoadKn),
+                organizationId: organizationId || null,
+                locationId: locationId || null,
+                asset_id: assetId || null,
+                assetId: assetId || null,
+                lat: lat !== '' ? parseFloat(lat) : null,
+                lng: lng !== '' ? parseFloat(lng) : null,
+                ratedLoadKn: ratedLoadKn === '' ? null : Number(ratedLoadKn),
                 description
             });
             closeForm();
