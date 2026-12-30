@@ -86,6 +86,7 @@ import { DashboardSkeleton } from '../components/Skeleton';
 import FreeMapLayerControl from '../components/FreeMapLayerControl';
 import MapAsset3DOverlay from '../components/MapAsset3DOverlay';
 import MapAnalyticsPanel from '../components/MapAnalyticsPanel';
+import RainAnimationOverlay, { getRainProfile } from '../components/RainAnimationOverlay';
 import { BARRIER_STYLES } from '../constants/barrierStyles';
 import {
     FREE_TILE_LAYERS,
@@ -255,7 +256,8 @@ function MapToolsBridge({ mapRef, measureMode, onAddMeasurePt, onCursorMove }) {
 }
 
 export default function RockfallMapPanel({
-    scopeType = 'global',          // 'global' | 'asset' | 'location' | 'project'
+    scopeType = 'global',          // 'global' | 'org' | 'asset' | 'location' | 'project'
+    scopeOrgId = '',
     scopeAssetId = '',
     scopeLocationId = '',
     scopeProjectId = '',
@@ -302,6 +304,7 @@ export default function RockfallMapPanel({
     const [rainTileUrl, setRainTileUrl] = useState('');
     const [rainTime, setRainTime] = useState(null);
     const [rainOpacity, setRainOpacity] = useState(0.65);
+    const [rainIntensity, setRainIntensity] = useState('auto'); // 'auto' | 'light' | 'moderate' | 'heavy' | 'storm'
     const [weatherInfo, setWeatherInfo] = useState(null);
 
     // Floating side panel inside map: null | 'inspect' | 'devices' | 'alerts'
@@ -434,9 +437,10 @@ export default function RockfallMapPanel({
     }, [locations, scopeProjectId]);
 
     const scopedLocationOptions = useMemo(() => {
-        if (!scopeProjectId) return locations;
-        return locations.filter(l => projectLocationIds?.has(String(l.id || l._id)));
-    }, [locations, scopeProjectId, projectLocationIds]);
+        if (scopeProjectId) return locations.filter(l => projectLocationIds?.has(String(l.id || l._id)));
+        if (scopeOrgId) return locations.filter(l => String(l.org_id || l.organizationId || '') === String(scopeOrgId));
+        return locations;
+    }, [locations, scopeProjectId, scopeOrgId, projectLocationIds]);
 
     const scopedAssetsBase = useMemo(() => {
         if (scopeAssetId) {
@@ -452,8 +456,11 @@ export default function RockfallMapPanel({
                 return aProj === String(scopeProjectId) || (projectLocationIds && projectLocationIds.has(aLoc));
             });
         }
+        if (scopeOrgId) {
+            return assets.filter(a => String(a.org_id || a.organizationId || '') === String(scopeOrgId));
+        }
         return assets;
-    }, [assets, scopeAssetId, scopeLocationId, scopeProjectId, projectLocationIds]);
+    }, [assets, scopeAssetId, scopeLocationId, scopeProjectId, scopeOrgId, projectLocationIds]);
 
     const filteredAssetOptions = useMemo(() => {
         if (scopeAssetId) return scopedAssetsBase;
@@ -509,6 +516,10 @@ export default function RockfallMapPanel({
                     visibleAssetDeviceIdsSet.has(dId)
                 );
             }
+            if (scopeOrgId) {
+                const devOrg = String(d.org_id || d.organizationId || '');
+                return devOrg === String(scopeOrgId) || visibleAssetIdsSet.has(devAsset) || visibleAssetDeviceIdsSet.has(dId);
+            }
             return true;
         };
 
@@ -522,17 +533,19 @@ export default function RockfallMapPanel({
         return devices.filter(d => {
             if (!isGwFn(d)) return matchSensorToScope(d);
             // Gateway inclusion
-            if (!effectiveAssetId && !effectiveLocId && !scopeProjectId) return true;
+            if (!effectiveAssetId && !effectiveLocId && !scopeProjectId && !scopeOrgId) return true;
             const devLoc = String(d.locationId || d.location_id || '');
             const devProj = String(d.projectId || d.project_id || '');
+            const devOrg = String(d.org_id || d.organizationId || '');
             const gwKeys = [String(d.id).toLowerCase(), String(d.gateway_id || '').toLowerCase(), String(d.dev_eui || '').toLowerCase()].filter(Boolean);
             const linkedToVisible = gwKeys.some(k => linkedGwRefs.has(k));
             if (effectiveAssetId) return linkedToVisible;
             if (effectiveLocId) return devLoc === String(effectiveLocId) || linkedToVisible;
             if (scopeProjectId) return devProj === String(scopeProjectId) || (projectLocationIds && projectLocationIds.has(devLoc)) || linkedToVisible;
+            if (scopeOrgId) return devOrg === String(scopeOrgId) || linkedToVisible;
             return true;
         });
-    }, [devices, scopeAssetId, scopeLocationId, scopeProjectId, selectedLocationId, selectedAssetId, visibleAssetIdsSet, visibleAssetDeviceIdsSet, projectLocationIds]);
+    }, [devices, scopeAssetId, scopeLocationId, scopeProjectId, scopeOrgId, selectedLocationId, selectedAssetId, visibleAssetIdsSet, visibleAssetDeviceIdsSet, projectLocationIds]);
 
     const visibleAlerts = useMemo(() => {
         if (scopeType === 'global' && !selectedLocationId && !selectedAssetId) return alerts;
@@ -704,14 +717,21 @@ export default function RockfallMapPanel({
         if (!show3DMode || mapPitch === 0) {
             setShow3DMode(true);
             setMapPitch(48);
-            setOverlays(prev => ({ ...prev, hillshade: true }));
+            setActiveLayerId((prev) => (prev === 'auto' || prev === 'esriDark' || prev === 'osm' ? 'esriSatellite' : prev));
+            setOverlays(prev => ({ ...prev, hillshade: true, labels: true }));
         } else {
             setShow3DMode(false);
             setOrbitMode(false);
             setMapPitch(0);
             setMapBearing(0);
+            setOverlays(prev => ({ ...prev, hillshade: false }));
         }
     };
+
+    const rainProfile = useMemo(
+        () => getRainProfile(weatherInfo?.rain ?? weatherInfo?.precipitation ?? 0, weatherInfo?.weather_code, rainIntensity),
+        [weatherInfo, rainIntensity]
+    );
 
     const drawerChartData = useMemo(() => {
         return selectedDevicesList.map(d => {
@@ -1283,6 +1303,29 @@ export default function RockfallMapPanel({
                 )}
             </div>
 
+            {/* Google Earth-style Atmospheric Sky & Horizon Fade when map is tilted in 3D */}
+            {mapPitch > 8 && (
+                <div
+                    className="pointer-events-none absolute inset-x-0 top-0 z-[405]"
+                    style={{
+                        height: `${Math.min(44, 14 + mapPitch * 0.42)}%`,
+                        background: isDark
+                            ? `linear-gradient(180deg, rgba(4,10,24,${Math.min(0.88, 0.35 + mapPitch / 110)}) 0%, rgba(14,42,88,${Math.min(0.55, 0.18 + mapPitch / 160)}) 45%, rgba(14,42,88,0) 100%)`
+                            : `linear-gradient(180deg, rgba(56,130,220,${Math.min(0.75, 0.25 + mapPitch / 110)}) 0%, rgba(186,220,255,${Math.min(0.45, 0.15 + mapPitch / 160)}) 50%, rgba(186,220,255,0) 100%)`
+                    }}
+                />
+            )}
+
+            {/* Dynamic Live Rainfall Animation Overlay (density & speed scale continuously with mm/h) */}
+            <RainAnimationOverlay
+                enabled={overlays.rain}
+                rainMmH={weatherInfo?.rain ?? weatherInfo?.precipitation ?? 0}
+                windSpeedKmh={weatherInfo?.wind_speed_10m ?? 8}
+                weatherCode={weatherInfo?.weather_code ?? null}
+                intensityOverride={rainIntensity}
+                isDark={isDark}
+            />
+
             {/* ===== FLOATING TOP-LEFT: LIVE STATUS + FILTERS + COUNTS ===== */}
             <div className={`absolute top-3 left-3 z-[500] backdrop-blur-xl border rounded-2xl p-2 shadow-xl flex flex-wrap items-center gap-2 max-w-[calc(100%-260px)] ${glassCls}`}>
                 <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-bold ${wsConnected ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}`}>
@@ -1377,10 +1420,10 @@ export default function RockfallMapPanel({
                 <button
                     onClick={toggle3DMap}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition ${show3DMode && mapPitch > 0 ? 'bg-cyan-600 text-white shadow' : show3DMode ? 'bg-cyan-600/25 text-cyan-300 border border-cyan-500/40' : 'text-cyan-400 hover:bg-cyan-500/15'}`}
-                    title="Toggle 3D Tilted Map, Hillshade Relief & 3D Barrier Overlay"
+                    title="Toggle Google Earth 3D Satellite View, Hillshade & 3D Barrier Overlay"
                 >
                     <Box className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{show3DMode && mapPitch > 0 ? `3D ${Math.round(mapPitch)}°` : '3D Map'}</span>
+                    <span className="hidden sm:inline">{show3DMode && mapPitch > 0 ? `Earth ${Math.round(mapPitch)}°` : '3D Earth'}</span>
                 </button>
 
                 {active3DAssetId && (
@@ -1522,7 +1565,7 @@ export default function RockfallMapPanel({
                     <div className={`backdrop-blur-xl border rounded-xl px-3 py-2 shadow-xl text-[10px] space-y-1.5 ${glassCls}`}>
                         <div className="flex items-center justify-between gap-3">
                             <span className="font-bold text-sky-400 flex items-center gap-1">
-                                <CloudRain className="w-3.5 h-3.5" /> Live Rainfall Radar
+                                <CloudRain className="w-3.5 h-3.5" /> {rainProfile.label} ({rainProfile.mm.toFixed(1)} mm/h)
                             </span>
                             {rainTime && (
                                 <span className="font-mono text-text-dim">
@@ -1530,13 +1573,34 @@ export default function RockfallMapPanel({
                                 </span>
                             )}
                         </div>
+                        <div className="flex items-center gap-1">
+                            {[
+                                ['auto', 'Auto'],
+                                ['light', 'Light'],
+                                ['moderate', 'Med'],
+                                ['heavy', 'Heavy'],
+                                ['storm', 'Storm']
+                            ].map(([k, lbl]) => (
+                                <button
+                                    key={k}
+                                    onClick={() => setRainIntensity(k)}
+                                    className={`px-1.5 py-0.5 rounded font-bold border transition ${rainIntensity === k ? 'bg-sky-600 text-white border-sky-500' : 'border-border/60 text-text-dim hover:text-text'}`}
+                                >
+                                    {lbl}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[9px] font-mono text-text-dim">
+                            <span>Drops: <b className="text-sky-400">{rainProfile.dropCount}</b></span>
+                            <span>Speed: <b className="text-sky-400">{rainProfile.maxSpeed > 0 ? `${rainProfile.maxSpeed.toFixed(0)} px/f` : '0'}</b></span>
+                        </div>
                         <div className="flex items-center gap-1.5">
                             <span className="text-text-dim">Light</span>
                             <div className="h-2 w-24 rounded-full" style={{ background: 'linear-gradient(90deg,#38bdf8,#22c55e,#eab308,#f97316,#ef4444,#a855f7)' }} />
                             <span className="text-text-dim">Heavy</span>
                         </div>
                         <div className="flex items-center gap-2">
-                            <span className="text-text-dim">Opacity</span>
+                            <span className="text-text-dim">Radar</span>
                             <input type="range" min="0.2" max="1" step="0.05" value={rainOpacity} onChange={(e) => setRainOpacity(Number(e.target.value))} className="w-24 accent-sky-500" />
                         </div>
                     </div>

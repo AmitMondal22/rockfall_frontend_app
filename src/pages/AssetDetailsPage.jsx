@@ -40,6 +40,7 @@ import { wsService } from '../services/websocket';
 import { BARRIER_STYLES } from '../constants/barrierStyles';
 import FreeMapLayerControl from '../components/FreeMapLayerControl';
 import RockfallMapPanel from '../components/RockfallMapPanel';
+import AssetImagesGallery from '../components/AssetImagesGallery';
 import {
   FREE_TILE_LAYERS,
   getDefaultFreeTile
@@ -494,6 +495,18 @@ export default function AssetDetailsPage() {
           </div>
         ))}
       </div>
+
+      {/* Asset Multi-Image Gallery & Uploader */}
+      <AssetImagesGallery
+        assetId={id}
+        assetName={asset?.name || id}
+        images={Array.isArray(asset?.metadata?.images) ? asset.metadata.images : []}
+        canEdit={canAddDevice}
+        onImagesChange={(nextImages) => setAsset((prev) => prev ? {
+          ...prev,
+          metadata: { ...(prev.metadata || {}), images: nextImages }
+        } : prev)}
+      />
 
       {/* Mounted Sensor Nodes Table (for mount / unmount management) */}
       <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-sm">

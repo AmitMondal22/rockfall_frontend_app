@@ -6,9 +6,11 @@ import api from '../services/api';
 import wsService from '../services/websocket';
 import { OrgDashboardSkeleton } from '../components/Skeleton';
 import { useTheme } from '../hooks/useTheme';
-import { ArrowLeft, MapPin, Cpu, Users, Battery, Signal, AlertTriangle, Activity, Clock, Zap, ChevronRight, Mountain, Heart, Move, RefreshCw, AlertCircle, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, MapPin, Cpu, Users, Battery, Signal, AlertTriangle, Activity, Clock, Zap, ChevronRight, Mountain, Heart, Move, RefreshCw, AlertCircle, ShieldCheck, Camera } from 'lucide-react';
 import FreeMapLayerControl from '../components/FreeMapLayerControl';
 import RockfallMapPanel from '../components/RockfallMapPanel';
+import { AssetImageLightbox } from '../components/AssetImagesGallery';
+import { resolveAssetUrl } from '../utils/logoUtils';
 import {
     FREE_TILE_LAYERS,
     getDefaultFreeTile,
@@ -45,6 +47,7 @@ export default function LocationDashboardPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [refreshing, setRefreshing] = useState(false);
+    const [lightbox, setLightbox] = useState(null); // { images, index, title }
 
     const fetchLocData = useCallback(async (isQuiet = false) => {
         if (!isQuiet) setLoading(true);
@@ -302,39 +305,98 @@ export default function LocationDashboardPage() {
                 <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {(loc?.assets || []).map(asset => {
                         const aId = asset.id || asset._id;
+                        const imgs = Array.isArray(asset?.metadata?.images) ? asset.metadata.images : [];
+                        const coverSrc = imgs.length > 0 ? resolveAssetUrl(imgs[0]?.url || imgs[0]) : null;
                         return (
                             <div
                                 key={aId}
                                 onClick={() => navigate(`/assets/${aId}`)}
-                                className="p-4 rounded-xl border border-border bg-surface-2 hover:bg-surface-3 hover:border-amber-500/40 transition cursor-pointer space-y-3"
+                                className="rounded-xl border border-border bg-surface-2 hover:bg-surface-3 hover:border-amber-500/40 transition cursor-pointer overflow-hidden flex flex-col"
                             >
-                                <div className="flex items-center justify-between gap-2">
-                                    <h3 className="font-bold text-xs text-text truncate">{asset.name || aId}</h3>
-                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
-                                        {asset.asset_type || 'FENCE_BARRIER'}
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between text-xs text-text-dim pt-2 border-t border-border/50">
-                                    <span className="text-emerald-400 font-medium">{asset.status || 'OPERATIONAL'}</span>
-                                    <span className="font-mono font-bold text-indigo-400 flex items-center gap-1">
-                                        <Cpu className="w-3.5 h-3.5" /> {asset.devices?.length || 0} Sensors
-                                    </span>
-                                </div>
-                                <div className="flex items-center gap-2 pt-1">
-                                    <button
-                                        type="button"
-                                        onClick={(e) => { e.stopPropagation(); navigate(`/assets/${encodeURIComponent(aId)}/3d`); }}
-                                        className="flex-1 py-1.5 rounded-lg bg-cyan-600/15 border border-cyan-500/30 text-cyan-400 text-[11px] font-semibold hover:bg-cyan-600 hover:text-white transition"
+                                {coverSrc && (
+                                    <div
+                                        className="relative h-40 w-full bg-surface overflow-hidden group"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setLightbox({ images: imgs, index: 0, title: asset.name || aId });
+                                        }}
                                     >
-                                        Open 3D View →
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={(e) => { e.stopPropagation(); navigate(`/assets/${encodeURIComponent(aId)}`); }}
-                                        className="px-3 py-1.5 rounded-lg border border-border bg-surface text-text-muted text-[11px] font-semibold hover:text-text transition"
-                                    >
-                                        Details
-                                    </button>
+                                        <img
+                                            src={coverSrc}
+                                            alt={imgs[0]?.caption || asset.name || aId}
+                                            loading="lazy"
+                                            className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
+                                        />
+                                        <span className="absolute top-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10px] font-bold backdrop-blur">
+                                            <Camera className="w-3 h-3" /> {imgs.length}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {imgs.length > 1 && (
+                                    <div className="flex items-center gap-1.5 px-3 pt-2.5 overflow-x-auto">
+                                        {imgs.slice(0, 6).map((img, i) => {
+                                            const thumb = resolveAssetUrl(img?.url || img);
+                                            if (!thumb) return null;
+                                            return (
+                                                <button
+                                                    key={img?.id || i}
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setLightbox({ images: imgs, index: i, title: asset.name || aId });
+                                                    }}
+                                                    className="w-11 h-8 rounded-md overflow-hidden border border-border/80 hover:border-cyan-400 shrink-0 transition"
+                                                    title={img?.caption || `Photo ${i + 1}`}
+                                                >
+                                                    <img src={thumb} alt="" loading="lazy" className="w-full h-full object-cover" />
+                                                </button>
+                                            );
+                                        })}
+                                        {imgs.length > 6 && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setLightbox({ images: imgs, index: 6, title: asset.name || aId });
+                                                }}
+                                                className="px-2 h-8 rounded-md bg-surface border border-border text-[10px] font-bold text-text-muted shrink-0"
+                                            >
+                                                +{imgs.length - 6}
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+
+                                <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h3 className="font-bold text-xs text-text truncate">{asset.name || aId}</h3>
+                                        <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
+                                            {asset.asset_type || 'FENCE_BARRIER'}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between text-xs text-text-dim pt-2 border-t border-border/50">
+                                        <span className="text-emerald-400 font-medium">{asset.status || 'OPERATIONAL'}</span>
+                                        <span className="font-mono font-bold text-indigo-400 flex items-center gap-1">
+                                            <Cpu className="w-3.5 h-3.5" /> {asset.devices?.length || 0} Sensors
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 pt-1">
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); navigate(`/assets/${encodeURIComponent(aId)}/3d`); }}
+                                            className="flex-1 py-1.5 rounded-lg bg-cyan-600/15 border border-cyan-500/30 text-cyan-400 text-[11px] font-semibold hover:bg-cyan-600 hover:text-white transition"
+                                        >
+                                            Open 3D View →
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); navigate(`/assets/${encodeURIComponent(aId)}`); }}
+                                            className="px-3 py-1.5 rounded-lg border border-border bg-surface text-text-muted text-[11px] font-semibold hover:text-text transition"
+                                        >
+                                            Details
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         );
@@ -346,6 +408,15 @@ export default function LocationDashboardPage() {
                     )}
                 </div>
             </div>
+
+            {lightbox && (
+                <AssetImageLightbox
+                    images={lightbox.images}
+                    initialIndex={lightbox.index}
+                    title={lightbox.title}
+                    onClose={() => setLightbox(null)}
+                />
+            )}
         </div>
     );
 }

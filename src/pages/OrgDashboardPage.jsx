@@ -9,6 +9,7 @@ import { useTheme } from '../hooks/useTheme';
 import { ArrowLeft, Building2, MapPin, Cpu, Users, Battery, Signal, AlertTriangle, Activity, ChevronRight, Upload, Camera } from 'lucide-react';
 import { resolveLogoUrl } from '../utils/logoUtils';
 import FreeMapLayerControl from '../components/FreeMapLayerControl';
+import RockfallMapPanel from '../components/RockfallMapPanel';
 import {
     FREE_TILE_LAYERS,
     getDefaultFreeTile,
@@ -236,69 +237,16 @@ export default function OrgDashboardPage() {
                         <span className="text-text-dim text-xs font-semibold">{devices.length} devices</span>
                     </div>
 
-                    <div className="flex-1 w-full relative map-container-isolated">
-                        <FreeMapLayerControl
-                            currentLayerId={activeLayerId}
-                            onSelectLayer={setActiveLayerId}
-                            isDark={isDark}
-                            position="top-right"
+                    <div className="p-2 bg-surface-2/30 flex-1">
+                        <RockfallMapPanel
+                            scopeType="org"
+                            scopeOrgId={id}
+                            scopeLabel={org.name}
+                            height="480px"
+                            minHeight="460px"
+                            showLocationFilter
+                            showAssetFilter
                         />
-
-                        <MapContainer
-                            key={`${resolvedTheme}-${activeLayerId}`}
-                            center={center}
-                            zoom={8}
-                            style={{ height: '100%', width: '100%' }}
-                            attributionControl={false}
-                        >
-                            <TileLayer
-                                url={activeTileLayer.url}
-                                attribution={activeTileLayer.attribution}
-                                maxZoom={activeTileLayer.maxZoom || 19}
-                                subdomains={activeTileLayer.subdomains || 'abc'}
-                            />
-                            <MapResizer />
-                            <MapBoundsFitter points={devices.map(d => ({ lat: d.lat, lng: d.lng }))} maxZoom={14} />
-
-                            {devices.map(d => {
-                                const isAlert = d.status === 'ALERT';
-                                const markerIcon = createDeviceMarkerIcon({
-                                    status: d.status,
-                                    isDark,
-                                    eventType: d.lastEvent?.type,
-                                    selected: false,
-                                    size: isAlert ? 36 : 30
-                                });
-
-                                return (
-                                    <Marker
-                                        key={d._id}
-                                        position={[d.lat || 0, d.lng || 0]}
-                                        icon={markerIcon}
-                                    >
-                                        <Popup>
-                                            <div style={{ color: '#111', fontSize: 13, minWidth: 180 }} className="p-1">
-                                                <p style={{ fontWeight: 700, marginBottom: 4 }}>{d.name}</p>
-                                                <p style={{ fontSize: 11, color: '#666' }} className="font-mono">{d._id}</p>
-                                                <div style={{ marginTop: 8, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, fontSize: 11 }}>
-                                                    <span>Status: <b style={{ color: statusColors[d.status] || '#666' }}>{d.status}</b></span>
-                                                    <span>Battery: <b>{battPct(d.battery) ?? '--'}%</b></span>
-                                                    <span>Signal: <b>{csqPct(d.csq) ?? '--'}</b></span>
-                                                    <span>Peak G: <b>{d.lastEvent?.peak_g ?? '--'}</b></span>
-                                                </div>
-                                                {isAlert && (
-                                                    <p style={{ marginTop: 6, color: '#ef4444', fontWeight: 600, fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>
-                                                        <AlertTriangle style={{ width: 13, height: 13 }} /> ALERT ACTIVE
-                                                    </p>
-                                                )}
-                                                <button onClick={() => navigate(`/devices/${encodeURIComponent(d._id)}`)} style={{ marginTop: 8, color: '#2563eb', fontSize: 11, textDecoration: 'underline', cursor: 'pointer', background: 'none', border: 'none' }}>View Details →</button>
-                                            </div>
-                                        </Popup>
-                                        {isAlert && <Circle center={[d.lat || 0, d.lng || 0]} radius={2000} pathOptions={{ color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.08, weight: 1 }} />}
-                                    </Marker>
-                                );
-                            })}
-                        </MapContainer>
                     </div>
                 </div>
 

@@ -198,6 +198,8 @@ export const api = {
     attachExistingDevice: (assetId, deviceId, data) => request(`/assets/${encodeURIComponent(assetId)}/devices/${encodeURIComponent(deviceId)}`, { method: 'PUT', body: JSON.stringify(data) }),
     detachDevice: (assetId, deviceId) => request(`/assets/${encodeURIComponent(assetId)}/devices/${encodeURIComponent(deviceId)}`, { method: 'DELETE' }),
     getAnalysis: (id, range = '24h') => request(`/assets/${encodeURIComponent(id)}/analysis?${new URLSearchParams({ range })}`),
+    uploadImages: (id, images) => request(`/assets/${encodeURIComponent(id)}/images`, { method: 'POST', body: JSON.stringify({ images }) }),
+    deleteImage: (id, imageId) => request(`/assets/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`, { method: 'DELETE' }),
     getScene3D: (id) => request(`/assets/${encodeURIComponent(id)}/scene3d`),
     saveScene3D: (id, data) => request(`/assets/${encodeURIComponent(id)}/scene3d`, { method: 'PUT', body: JSON.stringify(data) })
   },
