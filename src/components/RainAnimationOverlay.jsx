@@ -1,20 +1,11 @@
 import { useEffect, useRef } from 'react';
 
-const PRESET_MM = {
-    light: 1.2,
-    moderate: 5.0,
-    heavy: 14.0,
-    storm: 28.0
-};
-
-export function getRainProfile(rainMmH = 0, weatherCode = null, intensityOverride = 'auto') {
+export function getRainProfile(rainMmH = 0, weatherCode = null) {
     let mm = Number(rainMmH);
     if (!Number.isFinite(mm) || mm < 0) mm = 0;
 
-    if (intensityOverride && intensityOverride !== 'auto' && PRESET_MM[intensityOverride] != null) {
-        mm = PRESET_MM[intensityOverride];
-    } else if (mm === 0 && weatherCode != null) {
-        // Fallback softly from WMO weather code when Open-Meteo rain rate is 0 between readings
+    if (mm === 0 && weatherCode != null) {
+        // Fallback softly from live WMO weather code when Open-Meteo rain rate is 0 between readings
         const code = Number(weatherCode);
         if (code >= 95) mm = 22.0;
         else if (code === 65 || code === 82) mm = 12.0;
@@ -66,15 +57,14 @@ export default function RainAnimationOverlay({
     rainMmH = 0,
     windSpeedKmh = 8,
     weatherCode = null,
-    intensityOverride = 'auto',
     isDark = true
 }) {
     const canvasRef = useRef(null);
-    const configRef = useRef({ enabled, rainMmH, windSpeedKmh, weatherCode, intensityOverride, isDark });
+    const configRef = useRef({ enabled, rainMmH, windSpeedKmh, weatherCode, isDark });
 
     useEffect(() => {
-        configRef.current = { enabled, rainMmH, windSpeedKmh, weatherCode, intensityOverride, isDark };
-    }, [enabled, rainMmH, windSpeedKmh, weatherCode, intensityOverride, isDark]);
+        configRef.current = { enabled, rainMmH, windSpeedKmh, weatherCode, isDark };
+    }, [enabled, rainMmH, windSpeedKmh, weatherCode, isDark]);
 
     useEffect(() => {
         if (!enabled) return;
@@ -125,7 +115,7 @@ export default function RainAnimationOverlay({
 
         const render = (now) => {
             const cfg = configRef.current;
-            const prof = getRainProfile(cfg.rainMmH, cfg.weatherCode, cfg.intensityOverride);
+            const prof = getRainProfile(cfg.rainMmH, cfg.weatherCode);
             const windFactor = Math.max(0.06, Math.min(0.42, ((Number(cfg.windSpeedKmh) || 6) / 60) + (prof.storm ? 0.14 : 0)));
 
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

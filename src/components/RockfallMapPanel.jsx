@@ -304,7 +304,6 @@ export default function RockfallMapPanel({
     const [rainTileUrl, setRainTileUrl] = useState('');
     const [rainTime, setRainTime] = useState(null);
     const [rainOpacity, setRainOpacity] = useState(0.65);
-    const [rainIntensity, setRainIntensity] = useState('auto'); // 'auto' | 'light' | 'moderate' | 'heavy' | 'storm'
     const [weatherInfo, setWeatherInfo] = useState(null);
 
     // Floating side panel inside map: null | 'inspect' | 'devices' | 'alerts'
@@ -729,8 +728,8 @@ export default function RockfallMapPanel({
     };
 
     const rainProfile = useMemo(
-        () => getRainProfile(weatherInfo?.rain ?? weatherInfo?.precipitation ?? 0, weatherInfo?.weather_code, rainIntensity),
-        [weatherInfo, rainIntensity]
+        () => getRainProfile(weatherInfo?.rain ?? weatherInfo?.precipitation ?? 0, weatherInfo?.weather_code),
+        [weatherInfo]
     );
 
     const drawerChartData = useMemo(() => {
@@ -1316,13 +1315,12 @@ export default function RockfallMapPanel({
                 />
             )}
 
-            {/* Dynamic Live Rainfall Animation Overlay (density & speed scale continuously with mm/h) */}
+            {/* Automatic Live Rainfall Animation — renders ONLY when actual rainfall is detected */}
             <RainAnimationOverlay
-                enabled={overlays.rain}
+                enabled={rainProfile.dropCount > 0}
                 rainMmH={weatherInfo?.rain ?? weatherInfo?.precipitation ?? 0}
                 windSpeedKmh={weatherInfo?.wind_speed_10m ?? 8}
                 weatherCode={weatherInfo?.weather_code ?? null}
-                intensityOverride={rainIntensity}
                 isDark={isDark}
             />
 
@@ -1406,15 +1404,6 @@ export default function RockfallMapPanel({
                 >
                     <BarChart3 className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Analytics</span>
-                </button>
-
-                <button
-                    onClick={() => handleToggleOverlay('rain')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition ${overlays.rain ? 'bg-sky-600 text-white shadow' : 'text-sky-400 hover:bg-sky-500/15'}`}
-                    title="Toggle Live Rainfall Radar Layer"
-                >
-                    <CloudRain className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Rain</span>
                 </button>
 
                 <button
@@ -1561,7 +1550,7 @@ export default function RockfallMapPanel({
 
             {/* Free Map Layer Switcher + Live Weather & Rainfall Legend inside bottom-left */}
             <div className={`absolute ${selectedDevicesList.length > 0 ? 'bottom-[68px]' : 'bottom-3'} left-3 z-[450] flex flex-col gap-2 items-start transition-all`}>
-                {overlays.rain && (
+                {(overlays.rain || rainProfile.dropCount > 0) && (
                     <div className={`backdrop-blur-xl border rounded-xl px-3 py-2 shadow-xl text-[10px] space-y-1.5 ${glassCls}`}>
                         <div className="flex items-center justify-between gap-3">
                             <span className="font-bold text-sky-400 flex items-center gap-1">
@@ -1573,36 +1562,17 @@ export default function RockfallMapPanel({
                                 </span>
                             )}
                         </div>
-                        <div className="flex items-center gap-1">
-                            {[
-                                ['auto', 'Auto'],
-                                ['light', 'Light'],
-                                ['moderate', 'Med'],
-                                ['heavy', 'Heavy'],
-                                ['storm', 'Storm']
-                            ].map(([k, lbl]) => (
-                                <button
-                                    key={k}
-                                    onClick={() => setRainIntensity(k)}
-                                    className={`px-1.5 py-0.5 rounded font-bold border transition ${rainIntensity === k ? 'bg-sky-600 text-white border-sky-500' : 'border-border/60 text-text-dim hover:text-text'}`}
-                                >
-                                    {lbl}
-                                </button>
-                            ))}
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[9px] font-mono text-text-dim">
-                            <span>Drops: <b className="text-sky-400">{rainProfile.dropCount}</b></span>
-                            <span>Speed: <b className="text-sky-400">{rainProfile.maxSpeed > 0 ? `${rainProfile.maxSpeed.toFixed(0)} px/f` : '0'}</b></span>
-                        </div>
                         <div className="flex items-center gap-1.5">
                             <span className="text-text-dim">Light</span>
                             <div className="h-2 w-24 rounded-full" style={{ background: 'linear-gradient(90deg,#38bdf8,#22c55e,#eab308,#f97316,#ef4444,#a855f7)' }} />
                             <span className="text-text-dim">Heavy</span>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className="text-text-dim">Radar</span>
-                            <input type="range" min="0.2" max="1" step="0.05" value={rainOpacity} onChange={(e) => setRainOpacity(Number(e.target.value))} className="w-24 accent-sky-500" />
-                        </div>
+                        {overlays.rain && (
+                            <div className="flex items-center gap-2">
+                                <span className="text-text-dim">Radar</span>
+                                <input type="range" min="0.2" max="1" step="0.05" value={rainOpacity} onChange={(e) => setRainOpacity(Number(e.target.value))} className="w-24 accent-sky-500" />
+                            </div>
+                        )}
                     </div>
                 )}
 
