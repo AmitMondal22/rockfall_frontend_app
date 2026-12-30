@@ -305,6 +305,7 @@ export default function RockfallMapPanel({
     const [rainTime, setRainTime] = useState(null);
     const [rainOpacity, setRainOpacity] = useState(0.65);
     const [weatherInfo, setWeatherInfo] = useState(null);
+    const [rainZones, setRainZones] = useState([]); // Geo-locked coordinates where actual rain is occurring
 
     // Floating side panel inside map: null | 'inspect' | 'devices' | 'alerts'
     const [panelTab, setPanelTab] = useState(null);
@@ -610,9 +611,34 @@ export default function RockfallMapPanel({
         setOverlays(prev => ({ ...prev, [key]: !prev[key] }));
     }, []);
 
-    // Fetch live RainViewer precipitation radar tiles (free, no API key)
+    // Unique ~4.5km grid sample points covering map center + all visible devices/assets
+    const weatherSamplePoints = useMemo(() => {
+        const seen = new Set();
+        const pts = [];
+        const addPt = (lat, lng, label) => {
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+            const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+            if (seen.has(key) || pts.length >= 20) return;
+            seen.add(key);
+            pts.push({ key, lat, lng, label });
+        };
+        if (center && center.length === 2) addPt(Number(center[0]), Number(center[1]), 'Site Center');
+        mappedDevices.forEach(d => addPt(Number(d.lat), Number(d.lng), d.name || d.id));
+        visibleAssets.forEach(a => {
+            const c = a.coordinates?.[0];
+            if (c) addPt(Number(c.lat ?? c.latitude), Number(c.lng ?? c.longitude), a.name || a.id);
+        });
+        return pts;
+    }, [center[0].toFixed(2), center[1].toFixed(2), mappedDevices.length, visibleAssets.length]);
+
+    const weatherSampleKey = useMemo(
+        () => weatherSamplePoints.map(p => p.key).join('|'),
+        [weatherSamplePoints]
+    );
+
+    // Fetch live RainViewer precipitation radar tiles (free, no API key) when radar layer ON or active rain detected
     useEffect(() => {
-        if (!overlays.rain) return;
+        if (!overlays.rain && rainZones.length === 0) return;
         let cancelled = false;
         const loadRadar = () => {
             fetch(WEATHER_OVERLAY_URLS.rainviewerApi)
@@ -631,22 +657,49 @@ export default function RockfallMapPanel({
         loadRadar();
         const timer = setInterval(loadRadar, 5 * 60 * 1000);
         return () => { cancelled = true; clearInterval(timer); };
-    }, [overlays.rain]);
+    }, [overlays.rain, rainZones.length]);
 
-    // Fetch live Open-Meteo weather (rain, temp, wind, humidity) at map center (free, no API key)
+    // Batch-fetch live Open-Meteo weather across ALL unique map locations (free, no API key)
     useEffect(() => {
-        if (!center || center.length !== 2) return;
+        if (weatherSamplePoints.length === 0) return;
         let cancelled = false;
-        const [lat, lng] = center;
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}&current=temperature_2m,relative_humidity_2m,precipitation,rain,wind_speed_10m,weather_code`;
-        fetch(url)
-            .then(r => r.json())
-            .then(d => {
-                if (!cancelled && d?.current) setWeatherInfo(d.current);
-            })
-            .catch(() => {});
-        return () => { cancelled = true; };
-    }, [center[0].toFixed(2), center[1].toFixed(2)]);
+        const loadWeather = () => {
+            const lats = weatherSamplePoints.map(p => p.lat.toFixed(4)).join(',');
+            const lngs = weatherSamplePoints.map(p => p.lng.toFixed(4)).join(',');
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&current=temperature_2m,relative_humidity_2m,precipitation,rain,wind_speed_10m,weather_code`;
+            fetch(url)
+                .then(r => r.json())
+                .then(payload => {
+                    if (cancelled) return;
+                    const rows = Array.isArray(payload) ? payload : [payload];
+                    if (rows[0]?.current) setWeatherInfo(rows[0].current);
+                    const active = [];
+                    rows.forEach((row, idx) => {
+                        const cur = row?.current;
+                        const pt = weatherSamplePoints[idx];
+                        if (!cur || !pt) return;
+                        const rainMm = Number(cur.rain ?? cur.precipitation ?? 0);
+                        const prof = getRainProfile(rainMm, cur.weather_code);
+                        if (prof.dropCount > 0) {
+                            active.push({
+                                key: pt.key,
+                                lat: pt.lat,
+                                lng: pt.lng,
+                                label: pt.label,
+                                rainMmH: rainMm,
+                                weatherCode: cur.weather_code,
+                                windSpeedKmh: cur.wind_speed_10m ?? 8
+                            });
+                        }
+                    });
+                    setRainZones(active);
+                })
+                .catch(() => {});
+        };
+        loadWeather();
+        const timer = setInterval(loadWeather, 5 * 60 * 1000);
+        return () => { cancelled = true; clearInterval(timer); };
+    }, [weatherSampleKey]);
 
     const selectedDevicesList = useMemo(() => {
         const set = new Set(selectedDeviceIds);
@@ -961,7 +1014,7 @@ export default function RockfallMapPanel({
                             maxZoom={19}
                         />
                     )}
-                    {overlays.rain && rainTileUrl && (
+                    {(overlays.rain || rainZones.length > 0) && rainTileUrl && (
                         <TileLayer
                             url={rainTileUrl}
                             opacity={rainOpacity}
@@ -1177,6 +1230,14 @@ export default function RockfallMapPanel({
                         bearingDeg={mapBearing}
                     />
 
+                    {/* Geo-locked Live Rainfall Animation — renders ONLY at actual raining coordinates */}
+                    <RainAnimationOverlay
+                        zones={rainZones}
+                        pitchDeg={mapPitch}
+                        bearingDeg={mapBearing}
+                        isDark={isDark}
+                    />
+
                     {/* 2D Asset Polylines (always clickable for popups & details) */}
                     {visibleAssets.map(asset => {
                         const coords = (asset.coordinates || [])
@@ -1314,15 +1375,6 @@ export default function RockfallMapPanel({
                     }}
                 />
             )}
-
-            {/* Automatic Live Rainfall Animation — renders ONLY when actual rainfall is detected */}
-            <RainAnimationOverlay
-                enabled={rainProfile.dropCount > 0}
-                rainMmH={weatherInfo?.rain ?? weatherInfo?.precipitation ?? 0}
-                windSpeedKmh={weatherInfo?.wind_speed_10m ?? 8}
-                weatherCode={weatherInfo?.weather_code ?? null}
-                isDark={isDark}
-            />
 
             {/* ===== FLOATING TOP-LEFT: LIVE STATUS + FILTERS + COUNTS ===== */}
             <div className={`absolute top-3 left-3 z-[500] backdrop-blur-xl border rounded-2xl p-2 shadow-xl flex flex-wrap items-center gap-2 max-w-[calc(100%-260px)] ${glassCls}`}>
@@ -1550,11 +1602,14 @@ export default function RockfallMapPanel({
 
             {/* Free Map Layer Switcher + Live Weather & Rainfall Legend inside bottom-left */}
             <div className={`absolute ${selectedDevicesList.length > 0 ? 'bottom-[68px]' : 'bottom-3'} left-3 z-[450] flex flex-col gap-2 items-start transition-all`}>
-                {(overlays.rain || rainProfile.dropCount > 0) && (
+                {(overlays.rain || rainZones.length > 0) && (
                     <div className={`backdrop-blur-xl border rounded-xl px-3 py-2 shadow-xl text-[10px] space-y-1.5 ${glassCls}`}>
                         <div className="flex items-center justify-between gap-3">
                             <span className="font-bold text-sky-400 flex items-center gap-1">
-                                <CloudRain className="w-3.5 h-3.5" /> {rainProfile.label} ({rainProfile.mm.toFixed(1)} mm/h)
+                                <CloudRain className="w-3.5 h-3.5" />
+                                {rainZones.length > 0
+                                    ? `${rainZones.length} Raining Zone${rainZones.length > 1 ? 's' : ''}`
+                                    : `${rainProfile.label} (${rainProfile.mm.toFixed(1)} mm/h)`}
                             </span>
                             {rainTime && (
                                 <span className="font-mono text-text-dim">
@@ -1567,7 +1622,7 @@ export default function RockfallMapPanel({
                             <div className="h-2 w-24 rounded-full" style={{ background: 'linear-gradient(90deg,#38bdf8,#22c55e,#eab308,#f97316,#ef4444,#a855f7)' }} />
                             <span className="text-text-dim">Heavy</span>
                         </div>
-                        {overlays.rain && (
+                        {rainTileUrl && (
                             <div className="flex items-center gap-2">
                                 <span className="text-text-dim">Radar</span>
                                 <input type="range" min="0.2" max="1" step="0.05" value={rainOpacity} onChange={(e) => setRainOpacity(Number(e.target.value))} className="w-24 accent-sky-500" />
